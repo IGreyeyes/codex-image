@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>生图面板 · Codex Image</title>
+<style nonce="{{NONCE}}">
+:root{font:14px/1.5 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;color:#20212b;background:#f6f7fa;--ink:#20212b;--muted:#696d7c;--line:#e1e4ec;--blue:#5847dc;--soft:#f2f0ff;color-scheme:light}
+*{box-sizing:border-box}
+body>svg{position:absolute;pointer-events:none}
+body,h1,h2,p{margin:0}
+button,select,textarea,input{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{background:white;border:1px solid var(--line);padding:8px 11px;border-radius:9px;transition:background .14s,border-color .14s}
+button:hover:not(:disabled){border-color:#b9b3ee;background:#f8f8ff}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #c4bfff;outline-offset:2px}
+button:disabled,.disabled{opacity:.48;cursor:not-allowed}
+[hidden]{display:none!important}
+svg.ico{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.row,.inline{display:flex;align-items:center;gap:8px}
+.row{justify-content:space-between}
+.wrap{max-width:1260px;padding:0 36px;margin:auto}
+header{background:white;border-bottom:1px solid #e6e8ef}
+nav{height:70px}
+.logo{width:34px;height:34px}
+.brand{font-size:19px;letter-spacing:-.5px;font-weight:700}
+h1{font-size:16px;font-weight:550;border-left:1px solid var(--line);padding-left:15px;margin-left:8px;letter-spacing:.3px}
+h2{font-size:17px;font-weight:650}
+.muted,small,.caption{color:var(--muted);font-size:12px}
+.link{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:transparent;border:1px solid transparent;color:var(--blue);padding:5px 7px;font-size:13px;white-space:nowrap}
+nav .link{color:#535868}
+.lamp{background:#a5a8b4;display:inline-block;border-radius:50%;height:7px;width:7px}
+.lamp.on{background:#24aa7b;box-shadow:0 0 0 3px #dbf7ed}
+#conn{font-size:13px;color:#555d6c}
+main{display:grid;grid-template-columns:minmax(0,1.43fr) minmax(412px,1fr);gap:22px;margin:26px 0 14px}
+.card{background:#fff;border:1px solid #e2e4eb;border-radius:19px;box-shadow:0 3px 9px #34385c04,0 7px 20px #2d305003;min-width:0}
+.left{display:flex;flex-direction:column;gap:18px;min-width:0}
+.preview{display:flex;flex-direction:column;flex:1;padding:18px 20px 20px}
+.previewHead{min-height:29px;margin-bottom:13px}
+.previewHead h2,.editor h2{font-size:15px}
+#readout{font-size:13px;font-variant-numeric:tabular-nums;color:#5c6072}
+.stage{position:relative;min-height:290px;flex:1;overflow:hidden;border-radius:12px;background:radial-gradient(circle at 1px 1px,#dcdfe9 0.85px,transparent 1px) 0 0/14px 14px,#f6f7fb;display:grid;place-items:center}
+#art{position:absolute;box-shadow:0 18px 24px -15px #44388d45,0 1px 5px #51478214;border-radius:5px;overflow:hidden}
+#art svg{width:100%;height:100%;display:block}
+#preview{position:absolute;width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+#resultRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}
+#resultRow button{padding:1px;width:52px;height:40px;overflow:hidden;border-radius:5px}
+#resultRow img{width:100%;height:100%;object-fit:cover}
+#resultRow a{margin-left:auto;text-decoration:none}
+#info{overflow-wrap:anywhere;margin-top:7px}
+.editor{padding:17px 21px 18px}
+#prompt{margin-top:9px;width:100%;display:block;resize:vertical;min-height:95px;height:108px;max-height:380px;line-height:1.7;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fafbfe;font-size:14px}
+textarea::placeholder,input::placeholder{color:#9195a5}
+#refs{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+#add{font-size:13px;padding:7px 11px}
+#refs .thumb{position:relative;border-radius:7px;width:46px;height:38px;padding:1px}
+.thumb img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+.thumb b{position:absolute;top:-6px;right:-6px;font:13px/16px Arial;background:#414252;color:white;border-radius:50%;width:16px}
+.options{padding:19px 23px 20px}
+.options>section{margin:17px 0}
+.itemlabel{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:14px;font-weight:600}
+.itemlabel small{font-weight:400}
+.choices{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:7px}
+.choices button{font-size:13px;line-height:20px;min-height:38px;padding:8px 3px;white-space:nowrap;font-weight:500}
+button[aria-pressed=true],button[aria-pressed=true]:hover:not(:disabled){color:var(--blue);background:var(--soft);border-color:#8576f1;font-weight:650;box-shadow:inset 0 0 0 .4px #8576f1}
+#models{--cols:3}
+#models button{display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px}
+#models svg{height:15px;width:15px;color:#855ada}
+#models .flare{color:#ee7235}
+#models .sun{color:#d89009}
+#ratios{--cols:5}
+#ratios button{display:grid;place-items:center;gap:3px;padding:7px 2px 4px;font-size:12px}
+#ratios .auto-icon{border:1.5px dashed currentColor;width:22px;height:17px;border-radius:4px}
+#autoPreview{display:grid;justify-items:center;gap:10px;color:var(--muted);text-align:center;font-size:13px}
+#autoPreview .ico{width:32px;height:32px;color:var(--blue)}
+.alpha{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer}
+.alpha strong{font-size:14px;font-weight:600}
+.alpha small{display:block;margin-top:2px}
+#transparent{appearance:none;flex:none;cursor:pointer;position:relative;width:42px;height:24px;border-radius:13px;margin:0;background:#b8becc;transition:background .16s}
+#transparent:before{content:"";display:block;position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 1px 3px #191a2926;transition:transform .16s}
+#transparent:checked{background:var(--blue)}
+#transparent:checked:before{transform:translateX(18px)}
+#transparent:disabled{cursor:wait;opacity:.6}
+.stage.checked,dialog.checked{background:conic-gradient(#e3e5ee 25%,#fff 0 50%,#e3e5ee 0 75%,#fff 0) 0 0/22px 22px}
+#alphaStatus{color:#197957;font-weight:550}
+.shape{width:24px;height:20px;display:grid;place-items:center}
+.shape i{border:1.6px solid currentColor;border-radius:3px}
+#more,#manual,#custom input{box-sizing:border-box;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:white;min-width:0;font-size:13px}
+#more,#manual,#custom{margin-top:9px}
+#custom span{color:var(--muted)}
+#selected{margin-top:6px;font:12px/1.5 Consolas,monospace;color:#61667a;overflow-wrap:anywhere}
+#modelWarning,#note{font-size:12px;color:#96611a;margin-top:5px}
+#note:empty,#modelWarning:empty{display:none}
+.divider{border-top:1px solid #edeef3;padding-top:14px}
+#summary{font-size:13px;color:#555b70;margin-bottom:10px;text-align:center;overflow-wrap:anywhere}
+#submit{width:100%;min-height:47px;display:flex;align-items:center;justify-content:center;gap:8px;color:white;background:linear-gradient(110deg,#6550e7,#5043d7);border:none;box-shadow:0 4px 10px #5847dc22;font-size:15px;font-weight:600;border-radius:11px}
+#submit:hover:not(:disabled){background:#4938c8}
+#submit .ico{width:20px;height:20px}
+#cost{text-align:center;margin-top:9px;color:#787d8d;font-size:12px}
+footer{padding-bottom:22px}
+#folderPath{overflow-wrap:anywhere}
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#252638;color:white;box-shadow:0 6px 25px #2d275530;padding:12px 19px;border-radius:12px;max-width:min(92vw,650px);width:max-content;z-index:3}
+#error{margin:10px 0 0;color:#9a391c;font-size:13px;background:#fff1ed;padding:9px 11px;border-radius:9px;overflow-wrap:anywhere}
+#error:empty{display:none}
+#working{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;gap:13px;align-items:center;justify-content:center;background:#fafaffeb;backdrop-filter:blur(8px)}
+.spinner{width:33px;height:33px;border-radius:100%;border:3px solid #dedaff;border-top-color:var(--blue);animation:spin .88s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+dialog{background:#13141b;border:none;padding:0;max-width:95vw;max-height:95vh;border-radius:10px}
+dialog img{max-width:94vw;max-height:92vh;display:block}
+dialog::backdrop{background:#191a29bb}
+dialog button{position:absolute;right:10px;top:10px;padding:3px 11px;font-size:20px}
+@media(max-height:820px) and (min-width:921px){nav{height:57px}main{margin-top:14px;gap:17px}.options{padding:14px 19px}.options>section{margin:12px 0}.itemlabel{margin-bottom:5px}.choices button{padding:6px 3px;min-height:34px}.left{gap:13px}.editor{padding:14px 18px}#prompt{height:98px}.preview{padding:15px}.previewHead{margin-bottom:8px}.divider{padding-top:10px}}
+@media(max-width:920px){.wrap{padding:0 16px;max-width:680px}main{grid-template-columns:1fr;gap:15px;margin-top:15px}.left{gap:14px}.stage{min-height:240px}.brand{font-size:16px}h1{font-size:14px;padding-left:10px;margin-left:2px}#conn{display:none}nav{height:61px}.options{padding:15px}.preview,.editor{padding:14px}footer.row{align-items:flex-start;flex-direction:column}.choices{gap:5px}#models button{gap:3px;font-size:12px}.logo{width:28px}.refsHint{display:none}}
+@media(max-width:420px){.wrap{padding:0 10px}.brand{font-size:15px}nav .link{font-size:12px}.stage{min-height:198px}#models svg{display:none}.previewHead h2{font-size:14px}.choices button{font-size:12px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="spark" viewBox="0 0 24 24"><path d="M10 3Q11 12 20 13Q11 14 10 23Q9 14 1 13Q9 12 10 3ZM19 1V7M16 4H22"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M2.5 18V6a2 2 0 012-2H10l2 3h7a2 2 0 012 2v1M4 20h15l3-9H6L3 20Z"/></symbol>
+<symbol id="refresh" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M20 10A8.2 8.2 0 005.2 7.7M4 14a8.2 8.2 0 0014.8 2.3"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16l-7-4Z"/></symbol>
+<symbol id="image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.7"/><path d="m4 18 5-4 3 2 4-5 5 6"/></symbol>
+<symbol id="flare" viewBox="0 0 24 24"><path d="M13 2c1 6-5 6-5 11-2-1-3-3-3-4-4 7 0 13 7 13 6 0 10-5 8-11-1-4-4-7-7-9Z" fill="currentColor" stroke="none"/><path d="M12 13q-7 7 0 8 6-1 0-8Z" fill="#fff" stroke="none"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.7" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
+</defs></svg>
+<header><nav class="wrap row"><div class="inline brand">
+<svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#5847dc"/><path fill="#fff" d="M16 5C17 15 20 18 29 19C20 20 17 23 16 32C15 23 12 20 3 19C12 18 15 15 16 5"/><path fill="#d6f892" d="M26 3Q26.5 9 32 9Q26.5 10 26 15Q25 10 20 9Q25 9 26 3"/></svg>
+Codex Image<h1>生图面板</h1></div>
+<div class="inline"><span id="conn" class="inline"><i class="lamp" id="lamp"></i><span id="health">正在连接</span></span><button class="link" id="open"><svg class="ico"><use href="#folder"/></svg>输出目录</button></div></nav></header>
+<div class="wrap">
+<main>
+<div class="left">
+<section class="preview card">
+<div class="row previewHead"><h2 id="previewLabel">画幅预览</h2><div class="inline"><button class="link" id="switch" hidden>查看结果</button><span id="readout"></span></div></div>
+<div class="stage" id="stage">
+<div id="art" aria-hidden="true"><svg viewBox="0 0 540 420" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="sky" x1="0" x2=".23" y1="0" y2="1"><stop stop-color="#7169f5"/><stop offset=".54" stop-color="#b0acff"/><stop offset=".94" stop-color="#ffdbbd"/></linearGradient>
+<linearGradient id="sunset" x1=".5" x2=".5" y1="0" y2="1"><stop stop-color="#fff4ac"/><stop offset="1" stop-color="#ffa475"/></linearGradient>
+<linearGradient id="ridge" x2="1" y2=".2"><stop stop-color="#5a4dcc"/><stop offset=".57" stop-color="#7569e5"/><stop offset="1" stop-color="#4836a9"/></linearGradient>
+<linearGradient id="front" x2=".9" y2=".65"><stop stop-color="#493ec8"/><stop offset="1" stop-color="#241975"/></linearGradient>
+</defs>
+<rect width="540" height="420" fill="url(#sky)"/>
+<circle cx="318" cy="165" r="67" fill="url(#sunset)"/>
+<g fill="white"><path d="M160 105q1 15 15 16-14 1-15 16-1-15-15-16 14-1 15-16M398 72q0 9 9 10-9 1-9 10-1-9-10-10 9-1 10-10M205 72q0 8 7 8-7 1-7 8-1-7-8-8 7 0 8-8"/><circle cx="249" cy="115" r="2"/><circle cx="86" cy="144" r="2"/><circle cx="431" cy="131" r="2"/><circle cx="273" cy="69" r="2"/></g>
+<path d="M0 235Q88 164 141 190T255 218C316 218 335 156 401 160S479 218 540 197V420H0" fill="#ccc1ff"/>
+<path d="M0 188C88 177 118 259 200 255S311 200 376 207 449 276 540 227V420H0" fill="#9183f1"/>
+<path d="M0 289C60 318 125 264 207 278S316 305 389 253 482 172 540 188V420H0" fill="url(#ridge)"/>
+<path d="M0 234C109 222 102 319 236 306S396 317 461 281Q494 264 540 262V420H0" fill="url(#front)"/>
+<path d="M0 368C130 270 202 392 327 340S462 296 540 311V420H0" fill="#2d2188"/>
+<path d="M0 380C141 332 221 432 348 368Q480 307 540 358V420H0" fill="#211957"/>
+</svg></div>
+<div id="autoPreview" hidden><svg class="ico"><use href="#spark"/></svg>根据提示词自动决定画幅和尺寸</div>
+<img alt="生成的图片，点击放大" id="preview" hidden>
+<div id="working" hidden><div class="spinner"></div><strong>正在生成图片</strong><span class="muted">请稍候，图片会自动保存到输出目录</span></div></div>
+<div id="resultRow" hidden></div><p id="alphaStatus" class="muted" hidden></p><p id="info" class="muted" hidden></p>
+</section>
+<section class="editor card"><div class="row"><h2><label for="prompt">提示词</label></h2><div class="inline"><small id="counter">0 字</small><button class="link" id="clear">清空</button></div></div>
+<textarea id="prompt" placeholder="描述你想生成的画面，可以写下主体、构图、风格，以及需要出现的文字…" spellcheck="false"></textarea>
+<div id="refs"><button class="inline" id="add"><svg class="ico"><use href="#image"/></svg>添加参考图</button><input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden id="files"><small class="refsHint" id="refsHint">可选，最多 4 张</small></div>
+</section>
+</div>
+<aside class="card options" aria-label="设置">
+<div class="row"><h2>生成设置</h2><button class="link" id="saveDefault" title="下次打开生图面板时使用。Codex 直接生图仍使用独立参数。"><svg class="ico"><use href="#save"/></svg>保存为默认</button></div>
+<section><div class="itemlabel">生图模型<button id="refresh" class="link"><svg class="ico"><use href="#refresh"/></svg>刷新模型</button></div>
+<div class="choices" id="models" role="group" aria-label="生图模型"></div>
+<select aria-label="更多模型" hidden id="more"></select><input type="text" aria-label="OpenAI 图片模型 ID" hidden id="manual" placeholder="填写 OpenAI 图片模型 ID" autocomplete="off" maxlength="256">
+<p id="selected"></p><p id="modelWarning"></p></section>
+<section><div class="itemlabel">分辨率<small id="pixels"></small></div><div class="choices" id="sizes" role="group" aria-label="分辨率"></div>
+<div class="inline" hidden id="custom"><input type="number" min="1" max="16384" aria-label="宽度" id="width" value="1024"><span>×</span><input type="number" min="1" max="16384" aria-label="高度" id="height" value="1024"><span>px</span></div></section>
+<section id="ratioSection"><div class="itemlabel">画幅比例</div><div class="choices" id="ratios" role="group" aria-label="画幅比例"></div><p id="note"></p></section>
+<section><div class="itemlabel">画质</div><div class="choices" id="qualities" role="group" aria-label="画质"></div></section>
+<section><div class="itemlabel">生成张数</div><div class="choices" id="counts" role="group" aria-label="生成张数"></div></section>
+<section><label class="alpha" for="transparent"><span><strong>透明背景</strong><small>请求透明 PNG，仅部分模型支持</small></span><input id="transparent" type="checkbox" role="switch" aria-label="透明背景"></label></section>
+<div class="divider"><div id="summary"></div><button id="submit" disabled><svg class="ico"><use href="#spark"/></svg><span id="action">开始生成</span></button>
+<p id="cost">点击后向已配置的服务提交，可能产生费用</p>
+<div id="error" role="alert"></div></div>
+</aside>
+</main>
+<footer class="muted row"><span id="folderPath"></span><span>面板有效期 1 小时 · 到期后可重新打开</span></footer>
+</div>
+<div id="toast" role="status" hidden></div>
+<dialog id="zoom" aria-label="查看原图"><button aria-label="关闭预览">×</button><img alt="生成图片大图" id="large"></dialog>
+<script nonce="{{NONCE}}">
+'use strict'
+const $=id=>document.getElementById(id)
+const token=location.hash.slice(1)||sessionStorage.getItem('panel')
+if(token)sessionStorage.setItem('panel',token)
+history.replaceState(null,'','/')
+async function api(path,body,blob=false){
+ const form=body instanceof FormData,headers={Authorization:'Bearer '+token}
+ if(body&&!form)headers['Content-Type']='application/json'
+ let r
+ try{r=await fetch('/api/'+path,{headers,method:body?'POST':'GET',body:form?body:JSON.stringify(body),cache:'no-store',credentials:'omit'})}
+ catch{throw Error('无法连接本机面板。请检查输出目录，确认生成记录后再打开面板。')}
+ if(r.ok&&blob)return await r.blob()
+ let v
+ try{v=await r.json()}catch{throw Error('请重新打开生图面板')}
+ if(!r.ok)throw Error(v.message||'请求失败，请刷新重试')
+ return v
+}
+let timer
+function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3200)}
+function error(e){$('error').textContent=e?.message||e||''}
+const presets={
+ '1K':{'1:1':'1024x1024','2:3':'1024x1536','3:2':'1536x1024','4:3':'1152x864','3:4':'864x1152','16:9':'1280x720','9:16':'720x1280','21:9':'1568x672','9:21':'672x1568'},
+ '2K':{'1:1':'2048x2048','2:3':'1344x2016','3:2':'2016x1344','4:3':'2048x1536','3:4':'1536x2048','16:9':'2048x1152','9:16':'1152x2048','21:9':'2352x1008','9:21':'1008x2352'},
+ '4K':{'1:1':'2880x2880','2:3':'2336x3504','3:2':'3504x2336','4:3':'3264x2448','3:4':'2448x3264','16:9':'3840x2160','9:16':'2160x3840','21:9':'3808x1632','9:21':'1632x3808'}}
+const qualityText={auto:'自动',low:'低',medium:'中',high:'高'}
+const state={model:'auto',quality:'auto',tier:'1K',ratio:'1:1',n:1}
+const primary=['gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.5-flare','gpt-image-2.5-sunburst','gpt-image-2.6','gpt-image-2.5','gpt-image-2']
+let service='',nonce='',listed=[],autoID='',attached=[],busy=false,loading=true,showing=false,urls=[],last=null,active=0,modelWarning='',modelPattern
+function nice(m){
+ return m.replace(/^gpt-image-([0-9.]+)-flare$/,'$1 闪焰').replace(/^gpt-image-([0-9.]+)-sunburst$/,'$1 日耀').replace(/^gpt-image-([0-9.]+)$/,'Image $1').replace(/^auto$/,'自动选择')
+}
+function group(id,key,choices){
+ const box=$(id);box.replaceChildren()
+ for(const [val,label]of choices){
+  const b=document.createElement('button')
+  b.dataset.choice=String(val)
+  if(key==='ratio'&&val==='auto'){
+   const icon=document.createElement('span');icon.className='auto-icon';b.append(icon)
+  }else if(key==='ratio'){
+   const [x,y]=val.split(':').map(Number),shape=document.createElement('span'),i=document.createElement('i')
+   shape.className='shape';i.style.width=Math.round(19*x/Math.max(x,y))+'px';i.style.height=Math.round(19*y/Math.max(x,y))+'px'
+   shape.append(i);b.append(shape)
+  }
+  if(key==='model'&&val!=='more'){
+   const icon=val.endsWith('-flare')?'flare':val.endsWith('-sunburst')?'sun':'spark'
+   b.innerHTML='<svg aria-hidden="true" class="ico '+icon+'"><use href="#'+icon+'"/></svg>'
+   b.title=val
+  }
+  const text=document.createElement('span');text.textContent=label;b.append(text)
+  b.onclick=()=>{
+   if(key==='model'&&val==='more'){
+    $('more').hidden=!$('more').hidden
+    if(!$('more').hidden){
+     $('more').value=$('manual').hidden?state.model:'__custom__'
+     $('more').focus()
+    }
+    render()
+    return
+   }
+   if(key==='model'){
+    $('more').hidden=true, $('manual').hidden=true
+   }
+   if(key==='tier'&&state.ratio==='auto')state.ratio=val==='4K'?'16:9':'1:1'
+   if(key==='tier'&&val==='custom'&&presets[state.tier]){
+    const [w,h]=size().split('x');$('width').value=w;$('height').value=h
+   }
+   if(key==='tier'&&val==='4K'&&state.tier!=='4K'&&state.ratio==='1:1')state.ratio='16:9'
+   state[key]=val
+   if(key==='tier'||key==='ratio')showing=false
+   render()
+  }
+  box.append(b)
+ }
+ box.dataset.key=key
+}
+group('sizes','tier',[['1K','1K'],['2K','2K'],['4K','4K'],['custom','自定义']])
+group('ratios','ratio',[...Object.keys(presets['1K']).map(v=>[v,v]),['auto','自动']])
+group('qualities','quality',Object.entries(qualityText))
+group('counts','n',[1,2,3,4].map(v=>[v,v+' 张']))
+function modelButtons(){
+ const direct=primary.filter(v=>listed.includes(v)).slice(0,5)
+ if(!direct.length)direct.push('auto')
+ group('models','model',[...direct.map(v=>[v,nice(v)]),['more','更多模型 ⌄']])
+ const sel=$('more')
+ sel.replaceChildren(new Option('选择其他模型…',''),new Option('自动选择'+(autoID?' · '+autoID:''),'auto'))
+ for(const id of listed)sel.add(new Option(nice(id),id))
+ sel.add(new Option('手动输入 OpenAI 图片模型 ID','__custom__'))
+ const manual=state.model!=='auto'&&!listed.includes(state.model)
+ sel.value=manual?'__custom__':state.model
+ sel.hidden=direct.includes(state.model)||state.model==='auto'
+ $('manual').hidden=!manual
+ if(manual)$('manual').value=state.model
+}
+$('more').onchange=e=>{
+ if(!e.target.value)return
+ const manual=e.target.value==='__custom__'
+ $('manual').hidden=!manual
+ state.model=manual?$('manual').value.trim():e.target.value
+ if(manual)$('manual').focus()
+ render()
+}
+$('manual').oninput=e=>{state.model=e.target.value.trim();render()}
+async function getModels(){
+ loading=true;render();$('health').textContent='正在获取模型';$('lamp').classList.remove('on')
+ try{
+  const res=await api('models')
+  listed=res.images;autoID=res.auto;service=res.service;modelWarning=res.warning
+  $('lamp').classList.toggle('on',!modelWarning);$('health').textContent=modelWarning?'请检查模型列表':listed.length+' 个 OpenAI 图片模型'
+  $('health').title=service
+ }catch(e){service='';listed=[];autoID='';modelWarning=e.message;$('health').textContent='未连接'}
+ finally{modelButtons();loading=false;render()}
+}
+function size(){
+ if(state.ratio==='auto')return 'auto'
+ if(state.tier==='custom')return $('width').value+'x'+$('height').value
+ return presets[state.tier][state.ratio]
+}
+function options(){
+ return {model:state.model,size:size(),quality:state.quality,n:state.n,transparent:$('transparent').checked}
+}
+function setSize(v){
+ for(const [tier,list] of Object.entries(presets)){
+  for(const [ratio,pixels] of Object.entries(list)){
+   if(v===pixels){state.tier=tier;state.ratio=ratio;return}
+  }
+ }
+ if(v==='auto'){state.ratio='auto';return}
+ state.tier='custom'
+ const [w,h]=v.split('x');$('width').value=w;$('height').value=h
+}
+const pixels=s=>s==='auto'?'自动尺寸':s.replace('x',' × ')
+function fit(){
+ const [w,h]=size().split('x').map(Number)
+ const ratio=w&&h?w/h:1
+ const stage=$('stage'),width=Math.min(stage.clientWidth-40,(stage.clientHeight-40)*ratio)
+ $('art').style.width=Math.max(width,1)+'px'
+ $('art').style.height=Math.max(width/ratio,1)+'px'
+}
+new ResizeObserver(fit).observe($('stage'))
+function paint(){
+ const auto=size()==='auto'
+ $('art').hidden=showing||auto;$('autoPreview').hidden=showing||!auto;$('preview').hidden=!showing
+ const alpha=last?.transparency?.[active]==='transparent'
+ $('stage').classList.toggle('checked',showing?alpha:$('transparent').checked)
+ $('zoom').classList.toggle('checked',alpha)
+ $('alphaStatus').hidden=!showing||!alpha
+ $('alphaStatus').textContent=alpha?'已检测到透明像素 · PNG':''
+ $('switch').hidden=!urls.length
+ $('switch').textContent=showing?'看画幅':'查看结果'
+ $('previewLabel').textContent=showing?'生成结果':'画幅预览'
+ $('readout').textContent=showing?pixels(last.actual_sizes?.[active]||last.actual_size||'尺寸待确认'):pixels(size())
+ fit()
+}
+function render(){
+ const opt=options(),actual=state.model==='auto'?autoID:state.model
+ const validModel=state.model==='auto'||modelPattern.test(state.model)
+ for(const g of document.querySelectorAll('.choices')){
+  for(const b of g.children){
+   const key=g.dataset.key,val=b.dataset.choice
+   const more=key==='model'&&val==='more'
+   const selected=key==='model'&&state.model==='auto'&&listed.includes(autoID)?autoID:String(state[key])
+   const on=more?!Array.from(g.children).some(node=>node.dataset.choice===selected):val===selected&&!(key==='tier'&&opt.size==='auto')
+   b.setAttribute('aria-pressed',String(on))
+   b.disabled=busy
+  }
+ }
+ $('selected').textContent=state.model==='auto'?'自动选择 · '+(autoID||'读取中'):state.model
+ $('modelWarning').textContent=!validModel?'请填写 OpenAI 图片模型 ID，例如 gpt-image-2.6-sunburst。':modelWarning||(actual&&listed.length&&!listed.includes(actual)?'列表未包含该型号，请核对后再提交。':'')
+ $('note').textContent=opt.size==='auto'?'自动画幅下，比例和尺寸由模型决定。':''
+ $('custom').hidden=state.tier!=='custom'
+ $('ratioSection').hidden=!presets[state.tier]
+ $('pixels').textContent=pixels(opt.size)
+ $('summary').textContent=[nice(actual||state.model)||'请选择模型',pixels(opt.size),qualityText[opt.quality]+'画质',opt.n+' 张',opt.transparent?'透明 PNG':''].filter(Boolean).join(' · ')
+ const valid=opt.size==='auto'||opt.size.split('x').every(v=>Number.isInteger(+v)&&+v>0&&+v<=16384)
+ const disabled=busy||loading||!valid||!validModel
+ $('submit').disabled=disabled||!service||!$('prompt').value.trim()
+ $('saveDefault').disabled=disabled
+ $('refresh').disabled=loading||busy
+ for(const id of ['manual','more','prompt','clear','width','height','add','files','transparent'])$(id).disabled=busy
+ $('action').textContent=busy?'正在生成…':(attached.length?'开始改图':'开始生成')+' · '+state.n+' 张'
+ $('working').hidden=!busy
+ $('counter').textContent=Array.from($('prompt').value).length+' 字'
+ $('add').hidden=attached.length>=4
+ $('refsHint').textContent=attached.length?'按添加顺序用于改图':'可选，最多 4 张'
+ paint()
+}
+$('refresh').onclick=getModels
+$('transparent').onchange=render
+for(const id of ['width','height','prompt'])$(id).oninput=render
+$('clear').onclick=()=>{$('prompt').value='';$('prompt').focus();render()}
+$('switch').onclick=()=>{showing=!showing;paint()}
+$('saveDefault').onclick=async()=>{
+ try{await api('defaults',options());toast('已保存，下次打开面板时生效。Codex 直接生图不会自动套用。')}catch(e){error(e)}
+}
+$('open').onclick=async()=>{try{await api('folder',{})}catch(e){error(e)}}
+$('add').onclick=()=>$('files').click()
+$('files').onchange=()=>{
+ const chosen=Array.from($('files').files)
+ $('files').value=''
+ if(attached.length+chosen.length>4||[...chosen,...attached].reduce((n,f)=>n+f.size,0)>40*1024*1024)return toast('最多添加 4 张参考图，合计不超过 40 MB')
+ for(const f of chosen){
+  if(!['image/png','image/jpeg','image/webp'].includes(f.type)){toast('请选择 PNG、JPEG 或 WebP 图片');continue}
+  attached.push(f)
+  const b=document.createElement('button'),img=new Image(),del=document.createElement('b')
+  img.src=URL.createObjectURL(f);img.alt=f.name;b.className='thumb';b.title='移除 '+f.name;del.textContent='×';b.append(img,del)
+  b.onclick=()=>{if(busy)return;attached=attached.filter(x=>x!==f);URL.revokeObjectURL(img.src);b.remove();render()}
+  $('refs').insertBefore(b,$('add'))
+ }
+ render()
+}
+
+function selectResult(i){
+ active=i;showing=true
+ $('preview').src=urls[i];$('large').src=urls[i]
+ const download=$('download')
+ download.href=urls[i];download.download=last.outputs[i].split(/[\\/]/).pop()
+ for(const b of $('resultRow').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.index===String(i)))
+ paint()
+}
+$('preview').onclick=()=>$('zoom').showModal()
+$('zoom').onclick=()=>$('zoom').close()
+async function results(result){
+ if(!result||last?.outputs?.[0]===result.outputs[0])return
+ const imgs=[]
+ for(const [i] of result.outputs.entries()){
+  try{imgs.push(URL.createObjectURL(await api('output?i='+i,undefined,true)))}
+  catch(e){error('图片已输出，预览读取失败。请在输出目录查看。');for(const u of imgs)URL.revokeObjectURL(u);return}
+ }
+ for(const u of urls)URL.revokeObjectURL(u)
+ urls=imgs;last=result
+ const box=$('resultRow')
+ box.replaceChildren();box.hidden=false
+ for(const [i,u] of urls.entries()){
+  const b=document.createElement('button'),img=new Image()
+  b.dataset.index=i+'';img.src=u;img.alt='结果 '+(i+1);b.append(img);b.onclick=()=>selectResult(i);box.append(b)
+ }
+ const link=document.createElement('a')
+ link.id='download';link.className='link';link.textContent='下载原图';box.append(link)
+ $('info').textContent=[nice(result.model)+' · 已保存 '+urls.length+' 张',result.note,result.warning].filter(Boolean).join(' · ')
+ $('info').hidden=false
+ selectResult(0)
+}
+async function receive(v){
+ nonce=v.nonce
+ if(v.busy){
+  busy=true;render()
+  setTimeout(async()=>{try{await receive(await api('state'))}catch(e){error(e)}},2500)
+  return
+ }
+ try{
+  if(v.error)error(v.error+'。请先核对服务记录，避免重复提交。')
+  await results(v.last)
+ }finally{busy=false;render()}
+}
+$('submit').onclick=async()=>{
+ if(busy||$('submit').disabled)return
+ const form=new FormData()
+ form.set('nonce',nonce);form.set('service',service);form.set('prompt',$('prompt').value.trim())
+ const request=options()
+ if(request.model==='auto')request.model=autoID
+ form.set('options',JSON.stringify(request))
+ for(const f of attached)form.append('image',f)
+ error('');busy=true;render()
+ try{await receive(await api('generate',form))}
+ catch(e){
+  error(e)
+  try{const v=await api('state');if(v.nonce!==nonce||v.busy){await receive(v);return}}catch{}
+  busy=false;render()
+ }
+}
+async function init(){
+ try{
+  const v=await api('state'),init=v.initial
+  modelPattern=new RegExp(v.model_pattern)
+  $('transparent').checked=Boolean(init.transparent)
+  state.model=init.model;state.quality=init.quality;state.n=init.n;setSize(init.size)
+  $('prompt').value=init.prompt
+  $('folderPath').textContent='保存位置　'+init.out_dir
+  busy=v.busy;nonce=v.nonce
+  await Promise.all([getModels(),receive(v)])
+ }catch(e){error(e);$('health').textContent='连接失败'}
+}
+init()
+</script>
+</body></html>

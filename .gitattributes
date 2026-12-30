@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.cmd -text diff
+*.command text eol=lf
+*.png binary
+*.exe binary
+/skills/codex-image/bin/* binary
