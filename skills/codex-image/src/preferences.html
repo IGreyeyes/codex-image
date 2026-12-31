@@ -16,7 +16,7 @@
 <h2 id="prefTitle">在 Codex 中如何生图？</h2>
 <p>可随时在「Codex 调用偏好」中更改。用户当次明确指定的方式优先。</p>
 <label><input type="radio" name="pref" value="default"><span>保持 Codex 原有行为<small>不添加偏好，移除本技能曾写入的规则。</small></span></label>
-<label><input type="radio" name="pref" value="direct"><span>优先使用 Codex Image<small>聊天直接生图，沿用已保存模型，尺寸和画质自动。</small></span></label>
+<label><input type="radio" name="pref" value="direct"><span>优先使用 Codex Image<small>聊天直接生图，账号模式由 Codex 选模型，API 模式沿用已保存的型号。</small></span></label>
 <label><input type="radio" name="pref" value="panel"><span>优先打开生图面板<small>先检查提示词与参数，再手动生成。</small></span></label>
 <p id="prefFile"></p><p id="prefPreview"></p><p id="prefError" role="alert"></p>
 <div id="prefActions"><button id="prefSkip">暂不设置</button><button id="prefApply">确认设置</button></div>
@@ -57,6 +57,7 @@
  el('prefApply').onclick=()=>save(selected())
  el('prefSkip').onclick=()=>save('skip')
  el('prefOpen').onclick=()=>show(true)
- show(false)
+ if(typeof api==="function")show(false)
+ else window.addEventListener("channel-saved",()=>show(false),{once:true})
 })()
 </script>

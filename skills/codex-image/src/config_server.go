@@ -88,7 +88,7 @@ func launchLocalUI(noBrowser bool, start *panelLaunch) error {
 	if !noBrowser {
 		result.BrowserOpened = openBrowser(result.URL) == nil
 	}
-	result.Message = "请在本地配置页填写信息。保存后立即生效，无需重启 Codex；页面在 15 分钟后失效。"
+	result.Message = "请在本地配置页选择 Codex 账号或 API 服务。保存后重新打开面板即可生效，配置页 15 分钟后失效。"
 	if start != nil {
 		result.Message = "生图面板已就绪。链接有效期 1 小时，点击生成或反推时才会提交对应的创作请求。"
 	}
@@ -228,6 +228,25 @@ func (s *configurationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		s.shutdown()
 		return
 	}
+	if r.URL.Path == "/api/check-codex" {
+		writeConfigJSON(w, 200, checkCodex(r.Context()))
+		return
+	}
+	if r.URL.Path == "/api/use-codex" {
+		s.mu.Lock()
+		err := s.store.setChannel("codex")
+		s.mu.Unlock()
+		if err != nil {
+			panelError(w, 500, err.Error())
+			return
+		}
+		writeConfigJSON(w, 200, map[string]bool{"saved": true})
+		return
+	}
+	if r.URL.Path == "/api/api-status" {
+		writeConfigJSON(w, 200, s.store.apiStatus())
+		return
+	}
 	if r.URL.Path == "/api/reveal-key" {
 		// Only an explicit action in the authenticated local page can reveal a
 		// stored key. Status, CLI output and initial HTML never contain it.
@@ -292,6 +311,9 @@ func (s *configurationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 		s.mu.Lock()
 		err = s.store.Save(base, key)
+		if err == nil {
+			err = s.store.setChannel("api")
+		}
 		s.mu.Unlock()
 		if err != nil {
 			writeConfigJSON(w, http.StatusBadRequest, map[string]string{"message": err.Error()})

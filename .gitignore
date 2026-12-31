@@ -3,6 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/账号试用说明.txt
 !/build-release.ps1
 !/install.cmd
 !/install.command

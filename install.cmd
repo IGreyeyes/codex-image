@@ -16,7 +16,7 @@ if errorlevel 8 goto failed
 echo [Codex Image] 已安装到 "%DEST%"
 if /I not "%~1"=="--quiet" "%DEST%\bin\codex-image-windows-%ARCH%.exe" configure
 echo 可在配置页选择 Codex 调用偏好，或在新对话输入 $codex-image。
-echo 只在本机配置页输入自己的 API 密钥，无需发给任何人。
+echo 账号模式无需密钥。选择 API 服务时只在本机配置页输入密钥。
 if /I not "%~1"=="--quiet" pause
 exit /b 0
 

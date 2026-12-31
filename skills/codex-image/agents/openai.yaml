@@ -1,4 +1,4 @@
 interface:
   display_name: "Codex Image"
-  short_description: "中文生图面板，支持图片反推提示词、改图、自定义画幅、批量出图与视频生成"
-  default_prompt: "使用 $codex-image 打开生图面板，让我先选模型、尺寸和画质。"
+  short_description: "支持 Codex 账号和 API 服务，可生图、改图、反推提示词及批量生成"
+  default_prompt: "使用 $codex-image 打开生图面板，让我先选画幅和画质。"

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -13,7 +14,7 @@ import (
 	"strings"
 )
 
-var errNotConfigured = errors.New("尚未配置图片服务。请运行 configure，在本地配置页填写 API 地址和密钥，无需重启 Codex")
+var errNotConfigured = errors.New("请运行 configure，选择 Codex 账号或配置 API 服务")
 
 type storedSecret struct {
 	Kind string `json:"kind"`
@@ -133,7 +134,7 @@ func resolveSettings(requireKey bool) (settings, error) {
 	if err != nil {
 		return settings{}, err
 	}
-	return store.Resolve(requireKey)
+	return store.active(requireKey)
 }
 
 func normalizeAPIBase(input string) (string, error) {
@@ -239,8 +240,18 @@ func (s *configStore) Save(base, key string) error {
 }
 
 func (s *configStore) Status() map[string]any {
+	if channel, err := s.channel(); err != nil {
+		return map[string]any{"version": "v" + version, "channel": "invalid", "configured": false, "message": err.Error()}
+	} else if channel == "codex" {
+		return map[string]any{"version": "v" + version, "configured": true, "channel": channel, "source": channel,
+			"message": "已选择 Codex 账号，聊天使用当前会话的内置生图工具。运行 status --check 检查面板连接，不会生成图片。"}
+	}
+	return s.apiStatus()
+}
+
+func (s *configStore) apiStatus() map[string]any {
 	value, err := s.Resolve(true)
-	result := map[string]any{"version": "v" + version, "configured": err == nil, "source": value.Source, "api_url": value.APIURL, "storage": value.Storage, "config_path": s.path}
+	result := map[string]any{"channel": "api", "version": "v" + version, "configured": err == nil, "source": value.Source, "api_url": value.APIURL, "storage": value.Storage, "config_path": s.path}
 	if err != nil {
 		result["message"] = err.Error()
 	}
@@ -248,13 +259,17 @@ func (s *configStore) Status() map[string]any {
 }
 
 func runStatus(argv []string) error {
-	if len(argv) != 0 {
-		return fmt.Errorf("status 不需要参数")
+	if len(argv) > 1 || len(argv) == 1 && argv[0] != "--check" {
+		return fmt.Errorf("用法：status [--check]")
 	}
 	store, err := defaultConfigStore()
 	if err != nil {
 		return err
 	}
-	printJSON(store.Status())
+	info := store.Status()
+	if len(argv) == 1 && info["channel"] == "codex" {
+		info["panel"] = checkCodex(context.Background())
+	}
+	printJSON(info)
 	return nil
 }

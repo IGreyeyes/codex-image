@@ -29,8 +29,10 @@
 .useHelp p{display:grid;grid-template-columns:6.8em 1fr;gap:8px}
 .useHelp p+p{margin-top:7px}
 .useHelp b{color:#474269;font-weight:600}
-#revProgress{display:flex;align-items:center;gap:10px;color:#5847dc}
-#revProgress .spinner{width:20px;height:20px}
+#revProgress{display:flex;align-items:center;gap:10px;color:#5847dc;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.6}
+#revProgress .spinner{width:18px;height:18px;flex:none}
+#revStats{color:#6c6d7b;font-size:12px;font-variant-numeric:tabular-nums}
+#revStats:empty{display:none}
 @media(max-width:920px){#reversePane{grid-template-columns:1fr}#reversePane .card{padding:16px}#reversePane textarea{min-height:290px}}
 </style>
 <div id="reverseWrap" hidden>
@@ -42,18 +44,20 @@
 <div class="revFields">
 <div class="revField"><label for="visionModel">分析模型</label><select id="visionModel"></select><button class="link" id="revRefresh">刷新模型</button></div>
 <div class="revField"><label for="effort">推理强度</label><select id="effort"><option value="low">Low · 低</option><option value="medium">Medium · 中</option><option value="high">High · 高</option><option value="xhigh">Extra High · 超高</option></select></div>
+<div class="revField"><label for="revTransport">接收方式</label><select id="revTransport"><option value="stream">流式接收（推荐）</option><option value="json">一次性返回（兼容模式）</option></select></div>
 <div class="revField"><label for="template">反推模板</label><select id="template"></select><button class="link" id="editTemplate">编辑</button><button class="link" id="addTemplate">新增</button></div>
 <div class="revField"><label for="language">输出语言</label><select id="language"><option>中文</option><option>英文</option><option>中英双语</option></select></div>
 </div>
 <div class="row"><span id="revSource">仅用于分析，生成时可选择是否附图</span><button class="link" id="saveReverse">保存反推设置</button></div>
 <div id="revNotice"></div>
 <button class="primary" id="analyze" disabled>开始反推</button>
-<small>点击后向已配置的服务发送所选图片和模板，可能产生费用。不会自动生成图片。</small>
+<small id="revCost">点击后向已配置的服务发送所选图片和模板，可能产生费用。不会自动生成图片。</small>
 <div id="revError" role="alert"></div>
 </section>
 <section class="card">
 <div class="row"><div class="tabs"><button id="promptTab" aria-pressed="true">完整提示词</button><button id="analysisTab" aria-pressed="false">详细分析</button></div><button class="link" id="copyRev" disabled>复制提示词</button></div>
-<div id="revProgress" hidden><div class="spinner"></div>正在分析图片，请稍候…</div>
+<div id="revProgress" hidden><div class="spinner"></div><span id="revProgressText" role="status">正在提交图片…</span></div>
+<div id="revStats"></div>
 <textarea id="revPrompt" aria-label="完整提示词" placeholder="反推完成后，这里会显示可以直接用于生图的完整提示词。你可以修改后再使用。" spellcheck="false"></textarea>
 <textarea id="revAnalysis" aria-label="详细分析" hidden placeholder="逐项查看主体、风格、构图、场景、光照和约束。" spellcheck="false"></textarea>
 <p id="revStatus"></p>
@@ -91,7 +95,8 @@ $('revRefresh').onclick=getModels
 function revError(e){$('revError').textContent=e?.message||e||''}
 function reverseControls(){
  const locked=busy||!reverseConfig
- for(const id of ['removeRev','dropZone','revFile','editTemplate','addTemplate','visionModel','language','effort','template','saveReverse'])$(id).disabled=locked
+ for(const id of ['removeRev','dropZone','revFile','editTemplate','addTemplate','visionModel','language','effort','revTransport','template','saveReverse'])$(id).disabled=locked
+ $('revTransport').parentElement.hidden=account
  $('revRefresh').disabled=loading||busy
  $('analyze').disabled=locked||!service||!revImage||loading
  $('analyze').textContent=reversing?'正在反推…':'开始反推'
@@ -103,7 +108,7 @@ function reverseControls(){
  const field=$('revPrompt').hidden?'revAnalysis':'revPrompt'
  $('copyRev').disabled=!$(field).value.trim()
  $('copyRev').textContent=field==='revPrompt'?'复制提示词':'复制分析'
- $('revNotice').textContent=loading?'正在连接服务…':!service?'当前未连接服务，请先配置或刷新模型。':!vision.includes($('visionModel').value)?'模型列表未包含该分析型号，请先核对服务权限。':''
+ $('revNotice').textContent=account?(loading?'正在检测 Codex 账号…':modelWarning||'使用 Codex 识别图片，分析模型由当前账号自动选择。'):loading?'正在连接服务…':!service?'当前未连接服务，请先配置或刷新模型。':!vision.includes($('visionModel').value)?'模型列表未包含该分析型号，请先核对服务权限。':''
 }
 function applyReverse(v){
  reverseConfig=v
@@ -111,13 +116,14 @@ function applyReverse(v){
  $('visionModel').replaceChildren(...v.models.map(id=>new Option(id.replace(/^gpt-([0-9.]+)-(.+)$/,(_,n,m)=>'GPT-'+n+' '+m[0].toUpperCase()+m.slice(1)),id)))
  $('template').replaceChildren(...Object.keys(o.templates).map(key=>new Option(key,key)))
  $('visionModel').value=o.model;$('template').value=o.selected;$('effort').value=o.effort;$('language').value=o.language
+ $('revTransport').value=o.non_streaming?'json':'stream'
  reverseControls()
 }
 async function loadReverse(){
  try{applyReverse(await api('reverse-settings'))}catch(e){revError(e)}
 }
 function reverseOptions(){
- return {model:$('visionModel').value,effort:$('effort').value,language:$('language').value,selected:$('template').value,templates:{...reverseConfig.options.templates}}
+ return {model:$('visionModel').value,effort:$('effort').value,non_streaming:$('revTransport').value==='json',language:$('language').value,selected:$('template').value,templates:{...reverseConfig.options.templates}}
 }
 $('visionModel').onchange=reverseControls
 $('saveReverse').onclick=async()=>{
@@ -158,6 +164,7 @@ function setReverseFile(file){
   revError('请选择 40 MB 以内的 PNG、JPEG 或 WebP 图片。');return
  }
  revError('')
+ $('revStats').textContent=''
  if(revImage)URL.revokeObjectURL($('revPreview').src)
  revImage=file
  if(file)$('revPreview').src=URL.createObjectURL(file)
@@ -205,6 +212,8 @@ function fillPrompt(withImage){
 $('useText').onclick=()=>fillPrompt(false)
 $('useBoth').onclick=()=>fillPrompt(true)
 function showReverseResult(v){
+ if(v.reversing)$('revProgressText').textContent=v.reverse_stats||'正在分析图片…'
+ $('revStats').textContent=v.reversing?'':v.reverse_stats
  if(v.reverse&&v.reverse_id!==lastReverseID){
   lastReverseID=v.reverse_id
   resultFile=submittedFile
@@ -212,7 +221,10 @@ function showReverseResult(v){
   $('revStatus').textContent=resultFile?'反推完成 · '+resultFile.name:'已恢复上次反推的文本，原图未保存。'
   resultTab(false)
  }
- if(v.reverse_error)revError(v.reverse_error+'。未自动重试。')
+ if(v.reverse_error){
+  revError(v.reverse_error+'。未自动重试。')
+  if(lastReverseID)$('revStatus').textContent='本次反推失败，保留上一次反推结果。'
+ }
 }
 $('analyze').onclick=async()=>{
  if(busy||$('analyze').disabled)return
@@ -221,11 +233,23 @@ $('analyze').onclick=async()=>{
  const form=new FormData()
  form.set('options',JSON.stringify(opt));form.set('image',revImage);form.set('nonce',nonce);form.set('service',service)
  submittedFile=revImage
+ $('revProgressText').textContent='正在提交图片…'
+ $('revStats').textContent=''
  revError('');busy=true;reversing=true;render()
+ // Read progress from this panel only. The POST below is the sole submission.
+ let finished=false
+ async function progress(){
+  try{
+   const v=await api('state')
+   if(!finished&&v.reversing)$('revProgressText').textContent=v.reverse_stats
+  }catch{}
+  if(!finished)poll=setTimeout(progress,1200)
+ }
+ let poll=setTimeout(progress,1200)
  try{await receive(await api('reverse',form))}
  catch(e){
   revError(e)
   try{await receive(await api('state'))}catch{busy=false;reversing=false;render()}
- }
+ }finally{finished=true;clearTimeout(poll)}
 }
 </script>

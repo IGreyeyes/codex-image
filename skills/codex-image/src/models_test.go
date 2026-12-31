@@ -171,7 +171,7 @@ func TestPreferredModelReachesGenerationEditAndBatch(t *testing.T) {
 		t.Fatal("wrong reported generation model", err)
 	}
 	input := filepath.Join(t.TempDir(), "input.png")
-	_ = os.WriteFile(input, []byte("test-input"), 0600)
+	_ = os.WriteFile(input, []byte("\x89PNG\r\n\x1a\n"), 0600)
 	result, err = edit("model-test", []string{input}, "", "edit.png", args)
 	if err != nil || result["model"] != preferredModel {
 		t.Fatal("wrong reported edit model", err)

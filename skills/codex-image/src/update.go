@@ -49,8 +49,14 @@ type releaseInfo struct {
 	Backup     string    `json:"backup,omitempty"`
 }
 
+var localBetaRE = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)-beta\.[1-9][0-9]*$`)
+
 func newer(candidate, current string) bool {
-	if !versionRE.MatchString(candidate) || !versionRE.MatchString(current) {
+	stable := current
+	if match := localBetaRE.FindStringSubmatch(current); match != nil {
+		stable = match[1]
+	}
+	if !versionRE.MatchString(candidate) || !versionRE.MatchString(stable) {
 		return false
 	}
 	parse := func(v string) []int {
@@ -61,7 +67,7 @@ func newer(candidate, current string) bool {
 		}
 		return parts
 	}
-	return slices.Compare(parse(candidate), parse(current)) > 0
+	return (current != stable && candidate == stable) || slices.Compare(parse(candidate), parse(stable)) > 0
 }
 
 // GitHub requests must never inherit the configured image service's key or URL.

@@ -134,13 +134,27 @@ dialog::backdrop{background:#191a29bb}
  nav .tabs{order:3;width:100%}
  nav .tabs button{flex:1}
 }
+#sizes.accountSizes{--cols:5}
+#accountTools{display:flex;align-items:center;gap:6px;margin:7px 0 0;flex-wrap:wrap}
+#accountTools button{font-size:12px;padding:4px 8px}
+#accountTools .muted{flex:1;min-width:170px}
+#checks{margin-top:12px;background:#f6f6fd;padding:12px 14px;border-radius:12px;font-size:13px}
+#checks strong{font-size:13px}
+.checkRow{display:grid;grid-template-columns:3em 1fr 1fr auto;gap:8px;align-items:center;font-variant-numeric:tabular-nums;margin-top:6px}
+.checkRow>span{overflow-wrap:anywhere}
+#checks .ok{color:#137855}#checks .warn{color:#9a531b}
+#receipt{margin-top:8px;overflow-wrap:anywhere;line-height:1.6}
+#detailDialog{background:white;color:var(--ink);border:1px solid var(--line);border-radius:17px;width:min(540px,94vw);padding:20px;box-shadow:0 16px 70px #17254725}
+#detailBody{white-space:pre-wrap;overflow-wrap:anywhere;max-height:56vh;overflow:auto;font-size:14px;font-family:inherit;line-height:1.7;margin:15px 0;background:#f5f6fb;border-radius:10px;padding:14px;user-select:text}
+#detailDialog .muted{margin-bottom:12px}
+@media(max-width:480px){.checkRow{font-size:12px;gap:5px}#sizes.accountSizes button{font-size:12px}#models button{font-size:12px}}
 </style>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="spark" viewBox="0 0 24 24"><path d="M10 3Q11 12 20 13Q11 14 10 23Q9 14 1 13Q9 12 10 3ZM19 1V7M16 4H22"/></symbol>
 <symbol id="folder" viewBox="0 0 24 24"><path d="M2.5 18V6a2 2 0 012-2H10l2 3h7a2 2 0 012 2v1M4 20h15l3-9H6L3 20Z"/></symbol>
-<symbol id="refresh" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M20 10A8.2 8.2 0 005.2 7.7M4 14a8.2 8.2 0 0014.8 2.3"/></symbol>
+<symbol id="refreshIcon" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M20 10A8.2 8.2 0 005.2 7.7M4 14a8.2 8.2 0 0014.8 2.3"/></symbol>
 <symbol id="save" viewBox="0 0 24 24"><path d="M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16l-7-4Z"/></symbol>
 <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.7"/><path d="m4 18 5-4 3 2 4-5 5 6"/></symbol>
 <symbol id="flare" viewBox="0 0 24 24"><path d="M13 2c1 6-5 6-5 11-2-1-3-3-3-4-4 7 0 13 7 13 6 0 10-5 8-11-1-4-4-7-7-9Z" fill="currentColor" stroke="none"/><path d="M12 13q-7 7 0 8 6-1 0-8Z" fill="#fff" stroke="none"/></symbol>
@@ -177,7 +191,14 @@ Codex Image<button class="link" id="updateOpen" title="检查更新与查看更�
 <div id="autoPreview" hidden><svg class="ico"><use href="#spark"/></svg>根据提示词自动决定画幅和尺寸</div>
 <img alt="生成的图片，点击放大" id="preview" hidden>
 <div id="working" hidden><div class="spinner"></div><strong>正在生成图片</strong><span class="muted">请稍候，图片会自动保存到输出目录</span></div></div>
-<div id="resultRow" hidden></div><p id="alphaStatus" class="muted" hidden></p><p id="info" class="muted" hidden></p>
+<div id="resultRow" hidden></div>
+<div id="checks" hidden aria-live="polite">
+<div class="row"><strong>原图核对</strong><button id="report" class="link">查看测试记录</button></div>
+<div class="checkRow muted"><span></span><span>期望</span><span>PNG 原图</span><span>结果</span></div>
+<div class="checkRow"><span>尺寸</span><span id="wantedSize"></span><span id="gotSize"></span><span id="sizeStatus"></span></div>
+<div class="checkRow"><span>画幅</span><span id="wantedRatio"></span><span id="gotRatio"></span><span id="ratioStatus"></span></div>
+<p id="receipt" class="muted"></p>
+</div><p id="alphaStatus" class="muted" hidden></p><p id="info" class="muted" hidden></p>
 </section>
 <section class="editor card"><div class="row"><h2><label for="prompt">提示词</label></h2><div class="inline"><small id="counter">0 字</small><button class="link" id="clear">清空</button></div></div>
 <textarea id="prompt" placeholder="描述你想生成的画面，可以写下主体、构图、风格，以及需要出现的文字…" spellcheck="false"></textarea>
@@ -186,21 +207,21 @@ Codex Image<button class="link" id="updateOpen" title="检查更新与查看更�
 </div>
 <aside class="card options" aria-label="设置">
 <div class="row"><h2>生成设置</h2><button class="link" id="saveDefault" title="面板记住全部设置，聊天直接生图仅继承模型，尺寸和画质自动。"><svg class="ico"><use href="#save"/></svg>保存为默认</button></div>
-<section><div class="itemlabel">生图模型<button id="refresh" class="link"><svg class="ico"><use href="#refresh"/></svg>刷新模型</button></div>
+<section><div class="itemlabel"><span id="modelTitle">生图模型</span><button id="refresh" class="link"><svg class="ico"><use href="#refreshIcon"/></svg>刷新模型</button></div>
 <div class="choices" id="models" role="group" aria-label="生图模型"></div>
 <select aria-label="更多模型" hidden id="more"></select><input type="text" aria-label="OpenAI 图片模型 ID" hidden id="manual" placeholder="填写 OpenAI 图片模型 ID" autocomplete="off" maxlength="256">
 <p id="selected"></p><p class="tip" id="modelHint"></p><p id="modelWarning"></p></section>
-<section><div class="itemlabel">分辨率<small id="pixels"></small></div><div class="choices" id="sizes" role="group" aria-label="分辨率"></div>
+<section><div class="itemlabel"><span id="sizeTitle">分辨率</span><small id="pixels"></small></div><div class="choices" id="sizes" role="group" aria-label="分辨率"></div>
 <div class="inline" hidden id="custom"><input type="number" min="1" max="16384" aria-label="宽度" id="width" value="1024"><span>×</span><input type="number" min="1" max="16384" aria-label="高度" id="height" value="1024"><span>px</span></div></section>
 <section id="ratioSection"><div class="itemlabel">画幅比例<div class="inline"><button id="match" class="link" title="采用第一张参考图的宽高比">跟随参考图</button><button id="flip" class="link">⇄ 横竖互换</button></div></div><div class="choices" id="ratios" role="group" aria-label="画幅比例"></div><div class="inline extra" id="ratioTools">
 <select id="extended" aria-label="更多画幅比例"><option value="">更多比例…</option></select>
 <button id="customRatio">自定义比例</button></div>
 <div class="inline extra" id="ratioValues" hidden><input id="rw" aria-label="比例宽" type="number" min="0.001" step="any" value="5"><span>∶</span><input id="rh" aria-label="比例高" type="number" min="0.001" step="any" value="7"><small id="actualRatio"></small></div>
 <p id="note"></p></section>
-<section><div class="itemlabel">画质</div><div class="choices" id="qualities" role="group" aria-label="画质"></div><p id="qualityHint" class="tip"></p></section>
+<section><div class="itemlabel" id="qualityTitle">画质</div><div class="choices" id="qualities" role="group" aria-label="画质"></div><p id="qualityHint" class="tip"></p></section>
 <section><div class="itemlabel">生成张数</div><div class="choices" id="counts" role="group" aria-label="生成张数"></div></section>
 <section><label class="alpha" for="transparent"><span><strong>透明背景</strong><small>请求透明 PNG，仅部分模型支持</small></span><input id="transparent" type="checkbox" role="switch" aria-label="透明背景"></label></section>
-<div class="divider"><div id="summary"></div><button id="submit" disabled><svg class="ico"><use href="#spark"/></svg><span id="action">开始生成</span></button>
+<div class="divider"><div id="accountTools" hidden><small class="muted">仅表达偏好，原图不裁切、不缩放。</small><button class="link" id="hintPreview">预览追加要求</button></div><div id="summary"></div><button id="submit" disabled><svg class="ico"><use href="#spark"/></svg><span id="action">开始生成</span></button>
 <p id="cost">点击后向已配置的服务提交，可能产生费用</p>
 <div id="error" role="alert"></div></div>
 </aside>
@@ -208,6 +229,11 @@ Codex Image<button class="link" id="updateOpen" title="检查更新与查看更�
 <footer class="muted row"><span id="folderPath"></span><button class="link" id="prefOpen">Codex 调用偏好</button><span>面板有效期 1 小时 · 到期后可重新打开</span></footer>
 </div>
 <div id="toast" role="status" hidden></div>
+<dialog id="detailDialog" aria-labelledby="detailTitle">
+<div class="row"><h2 id="detailTitle"></h2><button class="link" id="detailClose">关闭</button></div>
+<div id="detailBody"></div><p id="detailNote" class="muted"></p>
+<button id="detailCopy">复制到剪贴板</button>
+</dialog>
 <dialog id="zoom" aria-label="查看原图"><button aria-label="关闭预览">×</button><img alt="生成图片大图" id="large"></dialog>
 <script nonce="{{NONCE}}">
 'use strict'
@@ -230,10 +256,7 @@ async function api(path,body,blob=false){
 let timer
 function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3200)}
 function error(e){$('error').textContent=e?.message||e||''}
-const presets={
- '1K':{'1:1':'1024x1024','2:3':'1024x1536','3:2':'1536x1024','4:3':'1152x864','3:4':'864x1152','16:9':'1280x720','9:16':'720x1280','21:9':'1568x672','9:21':'672x1568'},
- '2K':{'1:1':'2048x2048','2:3':'1344x2016','3:2':'2016x1344','4:3':'2048x1536','3:4':'1536x2048','16:9':'2048x1152','9:16':'1152x2048','21:9':'2352x1008','9:21':'1008x2352'},
- '4K':{'1:1':'2880x2880','2:3':'2336x3504','3:2':'3504x2336','4:3':'3264x2448','3:4':'2448x3264','16:9':'3840x2160','9:16':'2160x3840','21:9':'3808x1632','9:21':'1632x3808'}}
+let presets={}
 const qualityText={auto:'自动',low:'低',medium:'中',high:'高',xhigh:'超高',max:'极致'}
 const qualityHints={
  auto:'由模型按画面需要选择，适合日常使用。',
@@ -263,6 +286,10 @@ function numbers(r){return r.split(':').map(x=>x==='√2'?Math.SQRT2:Number(x))}
 function ratioPixels(tier,r){
  const [w,h]=numbers(r),ratio=w/h
  if(!(w>0&&h>0&&ratio>=1/3&&ratio<=3))return ''
+ if(account){
+  const edge={'1K':1024,'2K':2048,'4K':3840}[tier]
+  return (ratio>=1?[edge,Math.round(edge/ratio)]:[Math.round(edge*ratio),edge]).join('x')
+ }
  const target={'1K':1048576,'2K':2949120,'4K':8294400}[tier]
  const slope=Math.max(ratio,1/ratio)
  let best='',score=Infinity
@@ -281,7 +308,7 @@ for(const r of extraRatios){
 }
 const customRatio=()=>$('rw').value+':'+$('rh').value
 function chooseRatio(r){
- if(state.tier==='custom')state.tier='2K'
+ if(state.tier==='custom')state.tier=account?'auto':'2K'
  state.ratio=r;showing=false;render()
 }
 $('extended').onchange=e=>{if(e.target.value)chooseRatio(e.target.value);else render()}
@@ -304,8 +331,9 @@ $('match').onclick=async()=>{
   chooseRatio('custom')
  }catch{toast('无法读取参考图尺寸。')}
 }
-const state={model:'auto',quality:'auto',tier:'1K',ratio:'1:1',n:1}
+const state={model:'auto',preference:'auto',quality:'auto',tier:'1K',ratio:'1:1',n:1}
 const primary=['gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.5-flare','gpt-image-2.5-sunburst','gpt-image-2.6','gpt-image-2.5','gpt-image-2']
+let account=false,accountQuality={}
 let service='',nonce='',listed=[],autoID='',attached=[],busy=false,loading=true,showing=false,urls=[],last=null,active=0,modelWarning='',modelPattern
 function nice(m){
  return m.replace(/^gpt-image-([0-9.]+)-flare$/,'$1 闪焰').replace(/^gpt-image-([0-9.]+)-sunburst$/,'$1 日耀').replace(/^gpt-image-([0-9.]+)$/,'Image $1').replace(/^auto$/,'自动选择')
@@ -322,7 +350,7 @@ function group(id,key,choices){
    shape.className='shape';i.style.width=Math.round(19*x/Math.max(x,y))+'px';i.style.height=Math.round(19*y/Math.max(x,y))+'px'
    shape.append(i);b.append(shape)
   }
-  if(key==='model'&&val!=='more'){
+  if((key==='model'||key==='preference')&&val!=='more'){
    const icon=val.endsWith('-flare')?'flare':val.endsWith('-sunburst')?'sun':'spark'
    b.innerHTML='<svg aria-hidden="true" class="ico '+icon+'"><use href="#'+icon+'"/></svg>'
    b.title=val
@@ -341,11 +369,22 @@ function group(id,key,choices){
    if(key==='model'){
     $('more').hidden=true, $('manual').hidden=true
    }
-   if(key==='tier'&&state.ratio==='auto')state.ratio=val==='4K'?'16:9':'1:1'
+   if(account&&key==='ratio'&&val==='auto')state.tier='auto'
+   if(key==='tier'&&val!=='auto'&&state.ratio==='auto')state.ratio=val==='4K'?'16:9':'1:1'
+   if(account&&key==='tier'&&val==='auto'&&state.tier==='custom'){
+    const w=Number($('width').value),h=Number($('height').value)
+    if(w>0&&h>0){$('rw').value=w;$('rh').value=h;state.ratio='custom'}
+    else state.ratio='auto'
+   }
+   if(account&&key==='tier'&&val==='custom'&&state.tier==='auto'){
+    const ratio=state.ratio==='custom'?customRatio():state.ratio
+    const [w,h]=(presets['2K'][ratio]||ratioPixels('2K',ratio)||'1024x1024').split('x')
+    $('width').value=w;$('height').value=h
+   }
    if(key==='tier'&&val==='custom'&&presets[state.tier]){
     const [w,h]=size().split('x');$('width').value=w;$('height').value=h
    }
-   if(key==='tier'&&val==='4K'&&state.tier!=='4K'&&state.ratio==='1:1')state.ratio='16:9'
+   if(!account&&key==='tier'&&val==='4K'&&state.tier!=='4K'&&state.ratio==='1:1')state.ratio='16:9'
    state[key]=val
    if(key==='tier'||key==='ratio')showing=false
    render()
@@ -355,10 +394,18 @@ function group(id,key,choices){
  box.dataset.key=key
 }
 group('sizes','tier',[['1K','1K'],['2K','2K'],['4K','4K'],['custom','自定义']])
-group('ratios','ratio',[...Object.keys(presets['1K']).map(v=>[v,v]),['auto','自动']])
+
 group('qualities','quality',Object.entries(qualityText))
 group('counts','n',[1,2,3,4].map(v=>[v,v+' 张']))
 function modelButtons(){
+ if(account){
+  const choices=['auto',...primary.slice(0,4),'gpt-image-2']
+  if(!choices.includes(state.preference))choices.push(state.preference)
+  group('models','preference',choices.map(v=>[v,nice(v)]))
+  $('models').setAttribute('aria-label','实验性模型偏好')
+  $('manual').hidden=$('more').hidden=true
+  return
+ }
  const direct=primary.filter(v=>listed.includes(v)).slice(0,5)
 
  group('models','model',[...direct.map(v=>[v,nice(v)]),['more',state.model==='auto'?'自动选择 ⌄':'更多模型 ⌄']])
@@ -382,24 +429,33 @@ $('more').onchange=e=>{
 }
 $('manual').oninput=e=>{state.model=e.target.value.trim();render()}
 async function getModels(){
- loading=true;render();$('health').textContent='正在获取模型';$('lamp').classList.remove('on')
+ loading=true;render();$('health').textContent=account?'正在检测登录':'正在获取模型';$('lamp').classList.remove('on')
  try{
   const res=await api('models')
   listed=res.images;vision=res.vision||[];autoID=res.auto;service=res.service;modelWarning=res.warning
-  $('lamp').classList.toggle('on',!modelWarning);$('health').textContent=modelWarning?'请检查模型列表':listed.length+' 个 OpenAI 图片模型'
-  $('health').title=service
+  $('lamp').classList.toggle('on',!modelWarning);$('health').textContent=account?'Codex 账号':modelWarning?'请检查模型列表':listed.length+' 个 OpenAI 图片模型'
+  $('health').title=account?'已检测到登录和内置生图能力':service
  }catch(e){service='';listed=[];autoID='';modelWarning=e.message;$('health').textContent='未连接'}
  finally{modelButtons();loading=false;render()}
 }
 function size(){
- if(state.ratio==='auto')return 'auto'
+ if(account&&state.tier==='auto')return 'auto'
  if(state.tier==='custom')return $('width').value+'x'+$('height').value
+ if(state.ratio==='auto')return 'auto'
  return presets[state.tier][state.ratio]||ratioPixels(state.tier,state.ratio==='custom'?customRatio():state.ratio)
 }
 function options(){
- return {model:state.model,tier:state.tier,ratio:state.tier==='custom'?'':state.ratio==='custom'?customRatio():state.ratio,size:size(),quality:state.quality,n:state.n,transparent:$('transparent').checked}
+ return {model:state.model,...(account?{model_preference:state.preference}:{}),tier:state.tier,ratio:state.tier==='custom'?'':state.ratio==='custom'?customRatio():state.ratio,size:size(),quality:state.quality,n:state.n,transparent:$('transparent').checked}
 }
 function setSize(v,tier,r){
+ if(account&&v==='auto'){
+  state.tier='auto'
+  state.ratio=r||'auto'
+  if(r&&r!=='auto'&&!Object.hasOwn(presets['1K'],r)&&!extraRatios.includes(r)){
+   state.ratio='custom';[$('rw').value,$('rh').value]=r.split(':')
+  }
+  return
+ }
  if(tier==='custom'&&v!=='auto'){
   state.tier='custom';[$('width').value,$('height').value]=v.split('x');return
  }
@@ -422,16 +478,17 @@ function setSize(v,tier,r){
  const [w,h]=v.split('x');$('width').value=w;$('height').value=h
 }
 const pixels=s=>s==='auto'?'自动尺寸':s?s.replace('x',' × '):'请检查比例'
+function ratioOnly(){return account&&state.tier==='auto'&&state.ratio!=='auto'}
 function fit(){
- const [w,h]=size().split('x').map(Number)
- const ratio=w&&h?w/h:1
+ const [w,h]=ratioOnly()?numbers(options().ratio):size().split('x').map(Number)
+ const ratio=w>0&&h>0&&Number.isFinite(w/h)&&w/h>0?w/h:1
  const stage=$('stage'),width=Math.min(stage.clientWidth-40,(stage.clientHeight-40)*ratio)
  $('art').style.width=Math.max(width,1)+'px'
  $('art').style.height=Math.max(width/ratio,1)+'px'
 }
-new ResizeObserver(fit).observe($('stage'))
 function paint(){
- const auto=size()==='auto'
+ const auto=size()==='auto'&&!ratioOnly()
+ $('checks').hidden=!showing||!last?.checks?.[active]
  $('art').hidden=showing||auto;$('autoPreview').hidden=showing||!auto;$('preview').hidden=!showing
  const alpha=last?.transparency?.[active]==='transparent'
  $('stage').classList.toggle('checked',showing?alpha:$('transparent').checked)
@@ -441,20 +498,21 @@ function paint(){
  $('switch').hidden=!urls.length
  $('switch').textContent=showing?'看画幅':'查看结果'
  $('previewLabel').textContent=showing?'生成结果':'画幅预览'
- $('readout').textContent=showing?pixels(last.actual_sizes?.[active]||last.actual_size||'尺寸待确认'):pixels(size())
+ $('readout').textContent=showing?pixels(last.actual_sizes?.[active]||last.actual_size||'尺寸待确认'):ratioOnly()?options().ratio:pixels(size())
  fit()
 }
 function render(){
  const opt=options(),actual=state.model==='auto'?autoID:state.model
- const premium=premiumPattern?.test(actual)
+ const premium=account||premiumPattern?.test(actual)
  if(!premium&&['xhigh','max'].includes(state.quality)&&!loading){
   state.quality=opt.quality='high'
   toast('该模型不支持超高或极致，画质已调整为高。')
  }
  $('qualities').classList.toggle('short',!premium)
  for(const b of $('qualities').children)b.hidden=!premium&&['xhigh','max'].includes(b.dataset.choice)
- $('qualityHint').textContent=qualityHints[opt.quality]
- $('modelHint').textContent=modelHint(actual)
+ $('qualityHint').textContent=account?accountQuality[opt.quality]||'由 Codex 自动决定细节。':qualityHints[opt.quality]
+ if(account)$('cost').textContent=opt.n>1?'将依次提交 '+opt.n+' 次，分别消耗账号额度。遇到错误即停止。':'使用 Codex 账号额度，失败不会切换到 API 服务。'
+ $('modelHint').textContent=account?'型号只写进提示词，无法锁定。实际模型由 Codex 自动选择。':modelHint(actual||'')
  const validModel=state.model==='auto'||modelPattern.test(state.model)
  for(const g of document.querySelectorAll('.choices')){
   for(const b of g.children){
@@ -462,29 +520,37 @@ function render(){
    const more=key==='model'&&val==='more'
    const selected=String(state[key])
    if(more)b.lastChild.textContent=state.model==='auto'?'自动选择 ⌄':'更多模型 ⌄'
-   const on=more?!Array.from(g.children).some(node=>node.dataset.choice===selected):val===selected&&!(key==='tier'&&opt.size==='auto')
+   const on=more?!Array.from(g.children).some(node=>node.dataset.choice===selected):val===selected&&!(key==='tier'&&!account&&opt.size==='auto')
    b.setAttribute('aria-pressed',String(on))
    b.disabled=busy
   }
  }
  $('selected').textContent=state.model!=='auto'&&!primary.includes(state.model)?state.model:''
- $('modelWarning').textContent=!validModel?'请填写 OpenAI 图片模型 ID，例如 gpt-image-2.6-sunburst。':modelWarning||(actual&&listed.length&&!listed.includes(actual)?'列表未包含该型号，请核对后再提交。':'')
+ $('modelWarning').textContent=!validModel?'请填写 OpenAI 图片模型 ID，例如 gpt-image-2.6-sunburst。':modelWarning||(!account&&actual&&listed.length&&!listed.includes(actual)?'列表未包含该型号，请核对后再提交。':'')
  const [w,h]=opt.size.split('x').map(Number)
- const checkGrid=premium||actual==='gpt-image-2'||state.model==='auto'
- const valid=opt.size==='auto'||(w>0&&h>0&&Number.isInteger(w)&&Number.isInteger(h)&&w<=16384&&h<=16384&&(!checkGrid||(w%16===0&&h%16===0&&w<=3840&&h<=3840&&w<=3*h&&h<=3*w&&w*h>=655360&&w*h<=8294400)))
+ const checkGrid=!account&&(premium||actual==='gpt-image-2'||state.model==='auto')
+ const [rw,rh]=numbers(opt.ratio)
+ const goodRatio=opt.ratio==='auto'||!opt.ratio||(rw>0&&rh>0&&Number.isFinite(rw/rh)&&rw/rh>0)
+ const goodPixels=w>0&&h>0&&Number.isInteger(w)&&Number.isInteger(h)&&w<=16384&&h<=16384
+ const goodGrid=w%16===0&&h%16===0&&w<=3840&&h<=3840&&w<=3*h&&h<=3*w&&w*h>=655360&&w*h<=8294400
+ const valid=opt.size==='auto'?goodRatio:goodPixels&&(!checkGrid||goodGrid)
  const r=state.ratio,isCustom=r==='custom'
  $('extended').value=extraRatios.includes(r)?r:''
  $('extended').classList.toggle('active',!!$('extended').value)
  $('customRatio').setAttribute('aria-pressed',String(isCustom))
  $('ratioTools').hidden=state.tier==='custom'
  $('ratioValues').hidden=!isCustom||state.tier==='custom'
- $('actualRatio').textContent=valid&&isCustom?'实际 '+(w/h).toFixed(3)+' ∶ 1':''
- $('flip').disabled=busy||r==='auto'
+ $('actualRatio').textContent=valid&&isCustom&&state.tier!=='custom'?'比例 '+(ratioOnly()?rw/rh:w/h).toFixed(3)+' ∶ 1':''
+ $('flip').disabled=busy||(state.tier!=='custom'&&r==='auto')
  $('note').textContent=opt.size==='auto'?'自动画幅下，比例和尺寸由模型决定。':!valid?(!opt.size?'请输入 1:3 至 3:1 的有效比例。':'宽高需为 16 的倍数，最长边 3840，宽高比 1:3 至 3:1，总像素 655,360 至 8,294,400。'):extraRatios.includes(r)?'实际比例 '+(w/h).toFixed(3)+' ∶ 1，按 16 像素对齐。':''
+ if(account){
+  $('note').textContent=!valid?(state.tier==='custom'?'宽高须为 1 至 16384 的整数。':'请检查比例。极端比例可选择自动尺寸再输入。'):ratioOnly()?'仅指定画幅，像素尺寸由 Codex 决定。':opt.size==='auto'?'可单选画幅，也可同时指定期望尺寸。':state.tier==='custom'?'宽高比按自定义尺寸计算。':'若尺寸无法满足，优先保持所选画幅。'
+  $('hintPreview').disabled=busy||!valid
+ }
  $('custom').hidden=state.tier!=='custom'
  $('ratios').hidden=state.tier==='custom'
  $('pixels').textContent=pixels(opt.size)
- $('summary').textContent=[nice(actual||state.model)||'请选择模型',pixels(opt.size),qualityText[opt.quality]+'画质',opt.n+' 张',opt.transparent?'透明 PNG':''].filter(Boolean).join(' · ')
+ $('summary').textContent=[account?(state.preference==='auto'?'Codex 自动选择':'偏好 '+nice(state.preference)):nice(actual||state.model)||'请选择模型',pixels(opt.size),account&&opt.ratio!=='auto'?opt.ratio:'',qualityText[opt.quality]+'画质',opt.n+' 张',opt.transparent?'透明 PNG':''].filter(Boolean).join(' · ')
  const disabled=busy||loading||!valid||!validModel
  $('submit').disabled=disabled||!service||!$('prompt').value.trim()
  $('saveDefault').disabled=disabled
@@ -505,7 +571,7 @@ $('clear').onclick=()=>{$('prompt').value='';$('prompt').focus();render()}
 $('switch').onclick=()=>{showing=!showing;paint()}
 $('saveDefault').onclick=async()=>{
  const opt=options()
- try{await api('defaults',opt);toast('已保存面板设置。聊天生图默认使用 '+nice(opt.model)+'，尺寸和画质自动。')}catch(e){error(e)}
+ try{await api('defaults',opt);toast(account?'已保存账号模式面板偏好，API 设置保持不变。':'已保存面板设置。聊天生图默认使用 '+nice(opt.model)+'，尺寸和画质自动。')}catch(e){error(e)}
 }
 $('open').onclick=async()=>{try{await api('folder',{})}catch(e){error(e)}}
 $('add').onclick=()=>$('files').click()
@@ -526,8 +592,60 @@ function addReferences(chosen){
  render()
 }
 
+// Keep only the numeric checks and narrowly filtered fields from this page.
+const testRuns=[]
+function detail(title,content,note){
+ $('detailTitle').textContent=title
+ $('detailBody').textContent=content
+ $('detailNote').textContent=note
+ $('detailDialog').showModal()
+}
+$('detailClose').onclick=()=>$('detailDialog').close()
+$('detailCopy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('detailBody').textContent);$('detailNote').textContent='已复制。'}
+ catch{const range=document.createRange();range.selectNodeContents($('detailBody'));const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);$('detailNote').textContent='请用系统复制快捷键复制所选内容。'}
+}
+$('hintPreview').onclick=async()=>{
+ try{
+  const v=await api('codex-preview',options())
+  detail('预览追加要求',v.hints||'全部自动，本次不追加文字。','仅在本机预览。提交时，这段文字将附在原提示词后，后台参数仍由 Codex 决定。')
+ }catch(e){error(e)}
+}
+function receiptText(c){
+ const entries=Object.entries(c.reported||{})
+ return entries.length?'图片回执 · '+entries.map(([k,v])=>k+'='+v).join('，'):'图片回执未提供可识别的型号或画质字段。'
+}
+function ratioResult(c){
+ if(c.ratio_match==null)return '未指定'
+ if(c.ratio_match)return '一致'
+ const delta=c.ratio_error_percent
+ return '偏差 '+(delta<0.01?'<0.01':delta.toFixed(2))+'%'
+}
+const sizeResult=c=>c.size_match==null?'未指定':c.size_match?'一致':'不一致'
+const targetRatio=t=>t.ratio==='auto'?'自动':t.ratio
+function recordRun(result){
+ const t=result.target
+ if(!t||!result.checks?.length)return
+ const entries=result.checks.map((c,i)=>'第 '+(i+1)+' 张　'+pixels(c.actual_size)+'（尺寸'+sizeResult(c)+'），'+c.actual_ratio+'（画幅'+ratioResult(c)+'）\n'+receiptText(c))
+ testRuns.push(['第 '+(testRuns.length+1)+' 次 · 已保存 '+entries.length+' 张'+(result.partial?'（部分成功）':''),
+  '期望　'+pixels(t.size)+'，画幅 '+targetRatio(t)+'，画质 '+qualityText[t.quality]+'，模型偏好 '+nice(t.model_preference),...entries].join('\n'))
+}
+$('report').onclick=()=>detail('本页测试记录','Codex Image v{{VERSION}} · 账号模式\n\n'+testRuns.join('\n\n'),'包含本页已保存的结果，不含提示词、文件路径或账号信息。刷新页面后只恢复最近一次成功结果。')
+function displayCheck(i){
+ const c=last.checks?.[i],t=last.target
+ if(!c||!t)return
+ $('wantedSize').textContent=pixels(t.size)
+ $('gotSize').textContent=pixels(c.actual_size)
+ $('wantedRatio').textContent=targetRatio(t)
+ $('gotRatio').textContent=c.actual_ratio
+ for(const [id,match,value] of [['sizeStatus',c.size_match,sizeResult(c)],['ratioStatus',c.ratio_match,ratioResult(c)]]){
+  $(id).className=match==null?'muted':match?'ok':'warn';$(id).textContent=value
+ }
+ $('receipt').textContent='模型偏好 '+nice(t.model_preference)+' · 画质偏好 '+qualityText[t.quality]+'。'+receiptText(c)
+}
 function selectResult(i){
  active=i;showing=true
+ displayCheck(i)
  $('preview').src=urls[i];$('large').src=urls[i]
  const download=$('download')
  download.href=urls[i];download.download=last.outputs[i].split(/[\\/]/).pop()
@@ -544,7 +662,7 @@ async function results(result){
   catch(e){error('图片已输出，预览读取失败。请在输出目录查看。');for(const u of imgs)URL.revokeObjectURL(u);return}
  }
  for(const u of urls)URL.revokeObjectURL(u)
- urls=imgs;last=result
+ urls=imgs;last=result;recordRun(result)
  const box=$('resultRow')
  box.replaceChildren();box.hidden=false
  for(const [i,u] of urls.entries()){
@@ -553,7 +671,7 @@ async function results(result){
  }
  const link=document.createElement('a')
  link.id='download';link.className='link';link.textContent='下载原图';box.append(link)
- $('info').textContent=[nice(result.model)+' · 已保存 '+urls.length+' 张',result.note,result.warning].filter(Boolean).join(' · ')
+ $('info').textContent=[nice(result.model)+' · 已保存 '+urls.length+' 张',account?'':result.note,result.warning].filter(Boolean).join(' · ')
  $('info').hidden=false
  selectResult(0)
 }
@@ -567,7 +685,7 @@ async function receive(v){
   return
  }
  try{
-  if(v.error)error(v.error+'。请先核对服务记录，避免重复提交。')
+  if(v.error)error(v.error+(account?'。未自动重试，也未切换到 API 服务。':'。请先核对服务记录，避免重复提交。'))
   await results(v.last)
  }finally{busy=false;render()}
 }
@@ -576,7 +694,7 @@ $('submit').onclick=async()=>{
  const form=new FormData()
  form.set('nonce',nonce);form.set('service',service);form.set('prompt',$('prompt').value.trim())
  const request=options()
- if(request.model==='auto')request.model=autoID
+ if(!account&&request.model==='auto')request.model=autoID
  form.set('options',JSON.stringify(request))
  for(const f of attached)form.append('image',f)
  error('');busy=true;render()
@@ -590,9 +708,30 @@ $('submit').onclick=async()=>{
 async function init(){
  try{
   const v=await api('state'),init=v.initial
+  account=init.channel==='codex'
+  presets=v.presets
+  group('ratios','ratio',[...["1:1", "2:3", "3:2", "4:3", "3:4", "16:9", "9:16", "21:9", "9:21"].map(v=>[v,v]),['auto','自动']])
+  if(account){
+   $('modelTitle').textContent='Codex 账号 · 模型偏好（实验）'
+   $('accountTools').hidden=false
+   state.preference=init.model_preference||'auto'
+   accountQuality=v.quality_hints||{}
+   $('sizes').classList.add('accountSizes')
+   group('sizes','tier',[['auto','自动'],['1K','1K'],['2K','2K'],['4K','4K'],['custom','自定义']])
+   $('sizeTitle').textContent='期望尺寸'
+   $('qualityTitle').textContent='画质偏好'
+   $('saveDefault').title='保存账号模式的面板偏好，与 API 模式分别保存。'
+   $('refresh').textContent=$('revRefresh').textContent='重新检测'
+   $('sizeTitle').title='构图参考，以实际返回的图片为准。'
+   $('visionModel').hidden=true
+   $('visionModel').previousElementSibling.textContent='Codex 账号 · 自动分析'
+   $('effort').parentElement.hidden=true
+   $('revCost').textContent='点击后将图片和模板提交给 Codex，消耗账号额度，不会自动生成图片。'
+  }
   modelPattern=new RegExp(v.model_pattern);premiumPattern=new RegExp(v.premium_pattern)
   $('transparent').checked=Boolean(init.transparent)
   state.model=init.model;state.quality=init.quality;state.n=init.n;setSize(init.size,init.tier,init.ratio)
+  new ResizeObserver(fit).observe($('stage'))
   $('prompt').value=init.prompt
   $('folderPath').textContent='保存位置　'+init.out_dir
   busy=v.busy;nonce=v.nonce

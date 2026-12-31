@@ -257,6 +257,9 @@ func runVideo(argv []string) error {
 	if err != nil {
 		return err
 	}
+	if cfg.Source == "codex" {
+		return errors.New("视频仅支持 API 服务，请在配置页切换后重试")
+	}
 	api := videoAPI{cfg, "/" + *route, diagnosticClient(120 * time.Second)}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(*timeout)*time.Second)
 	defer cancel()

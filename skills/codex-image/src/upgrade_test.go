@@ -118,11 +118,15 @@ func TestReverseFlow(t *testing.T) {
 		var body struct {
 			Model, Instructions string
 			Store               *bool
+			Stream              bool
 			Reasoning           struct{ Effort string }
 			Input               []struct{ Content []map[string]string }
 		}
 		if r.URL.Path != "/v1/responses" || r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "gpt-6.3-astra" || body.Reasoning.Effort != "high" || body.Store == nil || *body.Store || !strings.Contains(body.Instructions, "皮肤和毛发") || !strings.HasPrefix(body.Input[0].Content[1]["image_url"], "data:image/png;base64,") {
 			t.Error("unexpected reverse request")
+		}
+		if !body.Stream || r.Header.Get("Accept") != "text/event-stream" {
+			t.Error("existing settings must default to streaming")
 		}
 		if calls.Load() > 1 {
 			http.Error(w, "fixture-panel-test-key", 429)
@@ -179,7 +183,7 @@ func TestReverseFlow(t *testing.T) {
 		t.Fatal("duplicate")
 	}
 	w = submit(srv.URL+"/v1", ui.panel.nonce)
-	if calls.Load() != 2 || !strings.Contains(w.Body.String(), "429") || strings.Contains(w.Body.String(), "fixture-panel-test-key") {
+	if calls.Load() != 2 || !strings.Contains(w.Body.String(), "429") || strings.Contains(w.Body.String(), "fixture-panel-test-key") || ui.panel.reverse.Prompt != "测试成图" {
 		t.Fatal("retry or error leak")
 	}
 }

@@ -11,8 +11,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -33,18 +35,20 @@ const (
 var retryable = map[int]bool{429: true, 500: true, 502: true, 503: true, 504: true, 524: true}
 
 type commonArgs struct {
-	transparent   bool
-	panelConfig   *settings
-	modelSelector *imageModelSelector
-	model         string
-	size          string
-	quality       string
-	n             int
-	outDir        string
-	force         bool
-	dryRun        bool
-	maxAttempts   int
-	timeout       time.Duration
+	ratio, modelPreference string
+	channel                string
+	transparent            bool
+	panelConfig            *settings
+	modelSelector          *imageModelSelector
+	model                  string
+	size                   string
+	quality                string
+	n                      int
+	outDir                 string
+	force                  bool
+	dryRun                 bool
+	maxAttempts            int
+	timeout                time.Duration
 }
 
 type apiResponse struct {
@@ -160,7 +164,7 @@ func checkOutputs(paths []string, force bool) error {
 	return nil
 }
 
-func doRequest(client *http.Client, makeRequest func() (*http.Request, error), maxAttempts int) ([]byte, error) {
+func doRequest(client *http.Client, makeRequest func() (*http.Request, error), maxAttempts int, prompt string) ([]byte, error) {
 	var last string
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		req, err := makeRequest()
@@ -169,15 +173,21 @@ func doRequest(client *http.Client, makeRequest func() (*http.Request, error), m
 		}
 		resp, err := client.Do(req)
 		if err == nil {
-			body, readErr := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			if readErr != nil {
-				return nil, errors.New("could not read API response")
+			ok := resp.StatusCode >= 200 && resp.StatusCode < 300
+			var reader io.Reader = resp.Body
+			if !ok {
+				reader = io.LimitReader(resp.Body, 64<<10)
 			}
-			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			body, readErr := io.ReadAll(reader)
+			resp.Body.Close()
+			if ok {
+				if readErr != nil {
+					return nil, errors.New("could not read API response")
+				}
 				return body, nil
 			}
-			last = fmt.Sprintf("API request failed with HTTP %d", resp.StatusCode)
+			key := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
+			last = imageHTTPError(resp.StatusCode, body, key, prompt)
 			if (req.Method == http.MethodPost && resp.StatusCode != 429) || !retryable[resp.StatusCode] || attempt == maxAttempts {
 				return nil, errors.New(last)
 			}
@@ -253,7 +263,11 @@ func (args commonArgs) settings() (settings, error) {
 	if args.panelConfig != nil {
 		return *args.panelConfig, nil
 	}
-	return resolveSettings(!args.dryRun)
+	cfg, err := resolveSettings(!args.dryRun)
+	if err == nil && args.channel != "" && (args.channel == "codex") != (cfg.Source == "codex") {
+		return settings{}, errors.New("图片服务已切换，请核对通道后重新提交")
+	}
+	return cfg, err
 }
 
 func generate(prompt, out string, args commonArgs) (map[string]any, error) {
@@ -267,6 +281,9 @@ func generate(prompt, out string, args commonArgs) (map[string]any, error) {
 	config, err := args.settings()
 	if err != nil {
 		return nil, err
+	}
+	if config.Source == "codex" {
+		return codexImages(prompt, nil, "", paths, args)
 	}
 	ep := endpoint(config.APIURL, "generations")
 	requestedModel := args.model
@@ -288,7 +305,7 @@ func generate(prompt, out string, args commonArgs) (map[string]any, error) {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		return req, err
-	}, args.maxAttempts)
+	}, args.maxAttempts, prompt)
 	if err != nil {
 		return nil, err
 	}
@@ -301,6 +318,40 @@ func generate(prompt, out string, args commonArgs) (map[string]any, error) {
 		return nil, err
 	}
 	return spec.result(images, outputs), nil
+}
+
+var imageExtensions = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+
+// CreateFormFile uses application/octet-stream, which some gateways copy
+// verbatim into the data URL. Sniff the bytes and send them unchanged.
+func writeImagePart(w *multipart.Writer, field, path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	reader := bufio.NewReader(file)
+	head, err := reader.Peek(512)
+	if err != nil && err != io.EOF {
+		return err
+	}
+	kind := http.DetectContentType(head)
+	if !strings.HasPrefix(kind, "image/") {
+		return errors.New("无法识别图片格式，请检查文件内容")
+	}
+	name := filepath.Base(path)
+	if ext := imageExtensions[kind]; ext != "" {
+		name = strings.TrimSuffix(name, filepath.Ext(name)) + ext
+	}
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": field, "filename": name}))
+	header.Set("Content-Type", kind)
+	part, err := w.CreatePart(header)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(part, reader)
+	return err
 }
 
 func edit(prompt string, imagePaths []string, mask, out string, args commonArgs) (map[string]any, error) {
@@ -323,6 +374,9 @@ func edit(prompt string, imagePaths []string, mask, out string, args commonArgs)
 	if err != nil {
 		return nil, err
 	}
+	if config.Source == "codex" {
+		return codexImages(prompt, imagePaths, mask, paths, args)
+	}
 	ep := endpoint(config.APIURL, "edits")
 	requestedModel := args.model
 	spec, err := imageRequest(prompt, config, args)
@@ -339,39 +393,21 @@ func edit(prompt string, imagePaths []string, mask, out string, args commonArgs)
 	for name, value := range fields {
 		_ = writer.WriteField(name, value)
 	}
-	for _, path := range imagePaths {
-		part, err := writer.CreateFormFile("image", filepath.Base(path))
-		if err != nil {
-			return nil, err
-		}
-		file, err := os.Open(path)
-		if err != nil {
-			return nil, err
-		}
-		_, err = io.Copy(part, file)
-		file.Close()
-		if err != nil {
-			return nil, err
+	for i, path := range imagePaths {
+		if err := writeImagePart(writer, "image", path); err != nil {
+			return nil, fmt.Errorf("第 %d 张参考图读取失败，%w", i+1, err)
 		}
 	}
 	if mask != "" {
-		part, err := writer.CreateFormFile("mask", filepath.Base(mask))
-		if err != nil {
-			return nil, err
-		}
-		file, err := os.Open(mask)
-		if err != nil {
-			return nil, err
-		}
-		_, err = io.Copy(part, file)
-		file.Close()
-		if err != nil {
-			return nil, err
+		if err := writeImagePart(writer, "mask", mask); err != nil {
+			return nil, fmt.Errorf("蒙版读取失败，%w", err)
 		}
 	}
-	writer.Close()
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
 	contentType := writer.FormDataContentType()
-	data := append([]byte(nil), body.Bytes()...)
+	data := body.Bytes()
 	client := diagnosticClient(args.timeout)
 	raw, err := doRequest(client, func() (*http.Request, error) {
 		req, err := http.NewRequest(http.MethodPost, ep, bytes.NewReader(data))
@@ -380,7 +416,7 @@ func edit(prompt string, imagePaths []string, mask, out string, args commonArgs)
 			req.Header.Set("Content-Type", contentType)
 		}
 		return req, err
-	}, args.maxAttempts)
+	}, args.maxAttempts, prompt)
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +441,24 @@ func printJSON(value any) {
 func parseCommon(fs *flag.FlagSet, argv []string, args *commonArgs) error {
 	var timeout float64
 	store, _ := defaultConfigStore()
-	fs.StringVar(&args.model, "model", chatModel(store), "saved panel model, auto (prefers 2.6 Flare), or an exact model")
+	model := chatModel(store)
+	defaultTimeout := 150.0
+	if store != nil {
+		channel, err := store.channel()
+		if err != nil {
+			return err
+		}
+		args.channel = channel
+		if channel == "codex" {
+			model = "auto"
+			defaultTimeout = 480
+		}
+	}
+	if args.channel == "codex" {
+		fs.StringVar(&args.ratio, "ratio", "auto", "preferred canvas ratio, e.g. 9:16 (Codex only)")
+		fs.StringVar(&args.modelPreference, "model-preference", "auto", "optional model name in the prompt, not an API selector")
+	}
+	fs.StringVar(&args.model, "model", model, "saved panel model, auto (prefers 2.6 Flare), or an exact model")
 	args.modelSelector = &imageModelSelector{}
 	fs.StringVar(&args.size, "size", "auto", "1K, 2K, 4K, auto or WIDTHxHEIGHT")
 	fs.StringVar(&args.quality, "quality", defaultQuality, "auto, low, medium, high, xhigh, or max")
@@ -415,7 +468,7 @@ func parseCommon(fs *flag.FlagSet, argv []string, args *commonArgs) error {
 	fs.BoolVar(&args.force, "force", false, "overwrite existing outputs")
 	fs.BoolVar(&args.dryRun, "dry-run", false, "validate without network access")
 	fs.IntVar(&args.maxAttempts, "max-attempts", 3, "maximum attempts on rate limit (HTTP 429)")
-	fs.Float64Var(&timeout, "timeout", 150, "request timeout in seconds")
+	fs.Float64Var(&timeout, "timeout", defaultTimeout, "request timeout in seconds")
 	if err := fs.Parse(argv); err != nil {
 		return err
 	}
@@ -497,6 +550,10 @@ func runBatch(argv []string) error {
 	if input == "" || concurrency < 1 {
 		return errors.New("--input is required and --concurrency must be at least 1")
 	}
+	if args.channel == "codex" {
+		concurrency = 1
+		failFast = true
+	}
 	file, err := os.Open(input)
 	if err != nil {
 		return fmt.Errorf("could not read batch input: %w", err)
@@ -533,6 +590,12 @@ func runBatch(argv []string) error {
 		go func() {
 			defer wg.Done()
 			for index := range queue {
+				mu.Lock()
+				stop := failFast && failed
+				mu.Unlock()
+				if stop {
+					continue
+				}
 				job := jobs[index]
 				jobArgs := args
 				if job.Model != "" {
@@ -548,6 +611,9 @@ func runBatch(argv []string) error {
 					jobArgs.n = job.N
 				}
 				data, err := generate(strings.TrimSpace(job.Prompt), job.Out, jobArgs)
+				if data["partial"] == true {
+					err = errors.New("仅部分图片已保存，请检查 warning 和已输出文件")
+				}
 				results[index] = result{Index: index + 1, OK: err == nil, Data: data}
 				if err != nil {
 					results[index].Error = err.Error()
@@ -589,7 +655,7 @@ func runBatch(argv []string) error {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, "Usage: codex-image <version|update|configure|status|panel|models|generate|generate-batch|edit|video> [options]")
-	fmt.Fprintln(os.Stderr, "configure: 打开本地中文配置页；status: 查看配置状态（不显示密钥）")
+	fmt.Fprintln(os.Stderr, "configure: 打开本地中文配置页；status [--check]: 查看配置状态或检测账号连接（不显示密钥）")
 }
 
 func main() {

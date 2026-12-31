@@ -9,23 +9,33 @@
 </style>
 <style nonce="{{NONCE}}">
 .models{margin-top:20px;padding:16px;border:1px solid #dce4eb;border-radius:10px;background:#f8fafb}.models h2{font-size:14px;margin:0 0 5px}.models p{font-size:12px;margin:0 0 10px}.model-list{list-style:none;max-height:230px;overflow:auto;padding:0;margin:0}.model-list li{padding:7px 9px;margin:3px 0;border-radius:5px;font:12px/1.7 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;background:#fff;color:#536274}.model-list li.supported{background:#e7f3ec;color:#246442;font-weight:650}.confirm-save{margin-top:12px;color:#795218;border-color:#ddcda6;background:#fffaf0}
+main{margin-top:36px}.heading{display:flex;align-items:center;justify-content:space-between;gap:14px}.heading h1{font-size:26px;margin:22px 0 12px}.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}.pick button{border:1px solid #dbe1e7;background:white;border-radius:13px;text-align:left;padding:14px 16px;font-weight:650;color:#243143}.pick button[aria-pressed=true]{border-color:#286b54;box-shadow:0 0 0 1px #286b54;background:#f0f9f5;color:#205740}.pick small{display:block;font-size:12px;color:#617083;font-weight:400;margin-top:4px}.card{margin-top:16px}.card h2{font-size:18px;margin:0 0 10px}#accountPane p{font-size:14px;margin:0 0 16px}.source{margin-bottom:18px}.steps{margin:0 0 20px}#accountHint{margin-top:18px}#prefOpen{white-space:nowrap}#accountPane code{font-size:13px;color:#286b54}@media(max-width:520px){.heading h1{font-size:21px}.pick button{padding:12px}.pick small{font-size:11px}.buttons button{flex:auto}}
 </style>
 </head>
 <body>
 <main>
 <div class="brand"><span class="mark" aria-hidden="true">✳</span> Codex Image</div>
-<h1>配置图片与视频服务</h1>
-<button type="button" class="secondary small" id="prefOpen">Codex 调用偏好</button>
-<p>图片和视频共用同一组 API 地址和密钥。可用模型取决于服务商和当前密钥的权限。</p>
-<div class="steps"><span>① 填写服务信息</span><span class="dot">／</span><span>② 保存配置</span><span class="dot">／</span><span>③ 回到 Codex</span></div>
+<div class="heading"><h1>选择图片服务</h1><button type="button" class="secondary small" id="prefOpen">Codex 调用偏好</button></div>
+<div id="current" role="status">正在读取配置状态…</div>
+<div class="pick" role="group" aria-label="选择通道">
+<button id="chooseAccount" aria-pressed="false" disabled>Codex 账号 <small>使用已有登录和账号额度</small></button>
+<button id="chooseAPI" aria-pressed="false" disabled>API 服务 <small>指定图片模型、画质和视频</small></button>
+</div>
 <section class="card" aria-label="图片服务配置">
+<div id="accountPane" hidden>
+<h2>使用本机已登录的 Codex</h2>
+<p>无需填写密钥。可在聊天和面板里生图、改图或反推提示词。图片模型由 Codex 自动选择。面板的型号、尺寸、画幅和画质选项只写进提示词，生成后可核对实际像素和比例。</p>
+<p>独立面板需要本机 Codex 支持账号登录。检测只核对登录和功能，不会生图。切换后保留原 API 设置，失败时不会改用 API。</p>
+<div class="buttons"><button type="button" class="primary" id="accountSave">保存账号模式</button><button type="button" class="secondary" id="accountCheck">检测账号连接</button></div>
+<div class="hint" id="accountHint">保存后，在 Codex 新对话中输入 <code>使用 $codex-image 打开生图面板</code>。</div>
+</div>
+<div id="apiPane" hidden>
 <div class="source" id="source" role="status">正在读取配置状态…</div>
 <form id="form" autocomplete="off">
 <div class="field"><label for="url">API 地址</label><input id="url" name="api-url" type="text" inputmode="url" spellcheck="false" placeholder="https://你的服务地址" maxlength="2048" required><div class="hint">填写服务商提供的 API 地址，带不带 /v1 都可以。</div></div>
 <div class="field"><label for="key">API 密钥</label><div class="keyrow"><input id="key" name="api-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="粘贴服务商提供的 API Key" maxlength="1024"><button id="toggle" class="toggle" type="button" aria-pressed="false">显示</button></div><div class="hint" id="keyhint">密钥仅由本机程序处理，不会发送到 Codex 聊天。</div></div>
 <div class="buttons"><button class="primary" id="save" type="submit">保存配置</button><button class="secondary" id="test" type="button">检测连接</button></div>
 </form>
-<div id="message" class="message" role="status" aria-live="polite" hidden></div>
 <button id="confirm-save" type="button" class="secondary confirm-save" hidden>仍然保存（尚未确认生图权限）</button>
 <section id="model-results" class="models" aria-label="当前密钥的模型列表" hidden>
 <h2 id="model-heading">当前密钥可访问的模型</h2>
@@ -34,6 +44,8 @@
 </section>
 <img id="preview" class="preview" alt="测试生成的图片" hidden>
 <details><summary>检测说明与生图测试</summary><p>模型自动选择：优先选择 2.6 闪焰、2.6 日耀、2.5 闪焰、2.5 日耀，再查找基础型号。聊天生图优先使用已保存的模型。</p><p>“检测连接”只访问模型列表，不发起生图请求。部分服务隐藏图片模型，检测通过也不能保证图片生成可用。</p><button id="image-test" type="button" class="secondary small">测试生图（可能计费）</button><p>生图测试会请求 1 张 1024 × 1024、低质量图片。费用以你的服务商为准。测试当前填写的信息，不会自动保存。</p></details>
+</div>
+<div id="message" class="message" role="status" aria-live="polite" hidden></div>
 </section>
 <div class="foot" id="storage">配置保存到当前系统用户的目录，升级 Skill 后仍然保留。无需设置环境变量，也无需重启 Codex。</div>
 <button type="button" class="finish" id="finish">完成配置，关闭本地服务</button>
@@ -47,7 +59,7 @@ if(token)sessionStorage.setItem('codex-image-session',token);
 history.replaceState(null,'',location.pathname);
 let active=true, busy=false, hasSavedKey=false, savedBase='', revealedSavedKey=false, revealedValue='', hideTimer=null, pendingSave=false;
 function message(text,level='info'){el('message').textContent=text;el('message').className='message '+level;el('message').hidden=false;}
-function setBusy(value){busy=value;for(const id of ['save','test','confirm-save','image-test','finish','url','key','toggle'])el(id).disabled=value||!active;}
+function setBusy(value){busy=value;for(const id of ['chooseAPI','chooseAccount','accountSave','accountCheck','save','test','confirm-save','image-test','finish','url','key','toggle'])el(id).disabled=value||!active;}
 function renderModels(result){
  el('model-list').replaceChildren();el('model-results').hidden=!result?.models_checked;
  if(!result?.models_checked)return;
@@ -81,19 +93,59 @@ async function call(path,body){
  const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{'Authorization':'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store',credentials:'omit'});
  const result=await response.json();if(!response.ok){const error=new Error(result.message||'操作失败，请重新打开配置页');error.result=result;throw error;}return result;
 }
+function selectTab(account){
+ hideKey();
+ el('message').hidden=true;
+ el('accountPane').hidden=!account;el('apiPane').hidden=account;
+ el('chooseAccount').setAttribute('aria-pressed',String(account));
+ el('chooseAPI').setAttribute('aria-pressed',String(!account));
+}
 async function refresh(){
  const state=await call('status');
+ el('current').textContent=state.channel==='codex'?'当前使用 Codex 账号 · 重新打开面板后生效':state.configured?'当前使用 API 服务 · 切换通道不会删除已保存的密钥':state.channel==='invalid'?state.message:'选择一种方式并保存，之后可随时切换。';
+ const account=state.channel==='codex'||state.source==='none';
+ selectTab(account);
+ if(state.channel!=='codex')renderAPI(state);
+ else el('storage').textContent='本机只记录通道选择，账号登录由 Codex 管理。请勿提供账号密码或登录文件。';
+ setBusy(false);
+}
+el('chooseAccount').onclick=()=>selectTab(true);
+el('chooseAPI').onclick=async()=>{
+ if(busy||!el('apiPane').hidden)return;
+ selectTab(false);setBusy(true);
+ try{renderAPI(await call('api-status',{}))}
+ catch(e){message(e.message,'error')}
+ finally{setBusy(false)}
+};
+async function accountAction(save){
+ if(busy||!active)return;
+ setBusy(true);
+ message(save?'正在保存…':'正在检查本机 Codex 登录状态和生图能力…');
+ try{
+  if(save){
+   await call('use-codex',{});el('key').value='';await refresh();
+   message('已保存账号模式。请在 Codex 中打开新对话，或重新打开生图面板。','success');window.dispatchEvent(new Event('channel-saved'));
+  }else{
+   const v=await call('check-codex',{});
+   message(v.message+'\n仅检测连接，不更改当前通道。',v.ready?'success':'warning');
+  }
+ }catch(e){message(e.message,'error')}
+ finally{setBusy(false)}
+}
+el('accountCheck').onclick=()=>accountAction(false);
+el('accountSave').onclick=()=>accountAction(true);
+function renderAPI(state){
  hasSavedKey=Boolean(state.configured);savedBase=state.api_url||'';
  el('url').value=state.api_url||'';
  if(state.configured){
-  el('source').className='source good';el('source').textContent=state.source==='local'?'✓ 正在使用本地保存的配置':'✓ 已检测到环境变量配置；保存后将使用本地配置';
+  el('source').className='source good';el('source').textContent=state.source==='local'?'✓ 已有本地 API 配置，保存后启用':'✓ 已检测到环境变量配置；保存后将使用本地配置';
   el('key').placeholder='已配置密钥；留空可沿用';el('keyhint').textContent='点击显示可查看已保存密钥，30 秒后自动隐藏。切换服务地址时请重新输入对应密钥。';
  }else{el('source').className='source';el('source').textContent=state.source==='local'?'已有配置需要修复，请重新填写密钥':'首次使用 · 填写下方信息即可完成配置';if(state.source==='local')message(state.message,'warning');}
  const storage=state.storage==='macos-keychain'?'密钥保存在 macOS 钥匙串。':state.storage==='windows-dpapi'?'密钥通过 Windows 当前用户加密保存。':'';
  el('storage').textContent=storage+'配置保存在当前系统用户目录，升级 Skill 后仍然保留。保存后无需重启 Codex。';
 }
 async function perform(action,confirmUnverified=false){
- if(busy||!active||!el('form').reportValidity())return;
+ if(busy||!active||!el('form').reportValidity()||el('apiPane').hidden)return;
  if(confirmUnverified&&!pendingSave)return;
  if(action==='test-image'&&!confirm('此操作会向当前服务请求生成 1 张图片，可能消耗你的 API 额度。是否继续？'))return;
  pendingSave=false;el('confirm-save').hidden=true;setBusy(true);el('preview').hidden=true;el('preview').removeAttribute('src');if(action!=='test-image')renderModels(null);
@@ -105,7 +157,7 @@ async function perform(action,confirmUnverified=false){
   const result=await call(action,body);
   if(action!=='test-image')renderModels(result);
   if(action==='save'){
-   if(result.saved){hideKey();el('key').value='';await refresh();message(result.message,result.level||'success');}
+   if(result.saved){hideKey();el('key').value='';await refresh();message(result.message,result.level||'success');window.dispatchEvent(new Event('channel-saved'));}
    else{pendingSave=Boolean(result.requires_confirmation);el('confirm-save').hidden=!pendingSave;message(result.message,result.level||'warning');}
   }
   else{message(result.message+(action==='test'?'\n检测仅验证当前填写的信息，不会自动保存。':''),result.level);if(result.image){el('preview').src=result.image;el('preview').hidden=false;}}

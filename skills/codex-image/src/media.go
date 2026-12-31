@@ -47,6 +47,10 @@ func runModels(argv []string) error {
 	if err != nil {
 		return err
 	}
+	if cfg.Source == "codex" {
+		printJSON(map[string]any{"channel": "codex", "panel": checkCodex(context.Background()), "message": "Codex 自动选择图片模型，无法列出或指定具体型号。"})
+		return nil
+	}
 	ids, status, err := fetchModelList(context.Background(), cfg.APIURL, cfg.APIKey, 20*time.Second)
 	if status == 0 {
 		return errors.New("无法连接模型列表接口")

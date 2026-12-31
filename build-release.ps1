@@ -6,7 +6,7 @@ $repo=$PSScriptRoot
 $skill=Join-Path $repo 'skills/codex-image'
 $utf8=New-Object System.Text.UTF8Encoding($false)
 $version=[IO.File]::ReadAllText("$skill/src/version.txt").Trim()
-if($version -notmatch '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$'){throw 'Use a numeric version, e.g. 1.1.0'}
+if($version -notmatch '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-beta\.[1-9][0-9]*)?$'){throw 'Use a version such as 1.2.0 or 1.2.0-beta.1'}
 if(-not [IO.File]::ReadAllText("$skill/src/changes.md").Trim()){throw 'Missing release notes'}
 $oldOs=$env:GOOS
 $oldArch=$env:GOARCH
@@ -57,6 +57,7 @@ $zip=[IO.Compression.ZipFile]::Open($temp,[IO.Compression.ZipArchiveMode]::Creat
 try{
     $paths=@('README.md','SHA256SUMS','install.cmd','install.command','docs/panel.png','docs/reverse.png','skills/codex-image/manifest.json')
     $paths+=@('docs/使用指南.md','docs/发布流程.md')
+    if($version -match '-beta\.'){$paths+=@('账号试用说明.txt')}
     $paths+=@($files.Keys | ForEach-Object { "skills/codex-image/$_" })
     foreach($path in $paths){
         $entry=[IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,"$repo/$path",$path,[IO.Compression.CompressionLevel]::Optimal)
