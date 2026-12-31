@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-1. 从最新正式版下载带版本号的安装包（本版为 `codex-image-v1.2.0.zip`）并完整解压。Windows 双击 `install.cmd`，macOS 在解压目录运行 `sh install.command`。
+1. 从最新正式版下载带版本号的安装包（本版为 `codex-image-v1.2.1.zip`）并完整解压。Windows 双击 `install.cmd`，macOS 在解压目录运行 `sh install.command`。
 2. 选择 **Codex 账号**，点 **检测账号连接** 和 **保存账号模式**，无需密钥。也可选 **API 服务**，填写自己的服务地址及密钥，检测后保存。切换后重新打开面板。
 3. 打开 Codex 新对话，发送下面这句话。
 

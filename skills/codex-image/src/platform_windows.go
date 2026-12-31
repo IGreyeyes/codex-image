@@ -1,13 +1,33 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"syscall"
 	"unsafe"
 )
+
+// The sandbox can inherit the desktop user's environment. Ask Windows for
+// the effective account before considering USERNAME as a fallback.
+func windowsSandboxAccount() bool {
+	var buf [512]uint16
+	n := uint32(len(buf))
+	if syscall.GetUserNameEx(syscall.NameSamCompatible, &buf[0], &n) == nil {
+		return isSandboxAccount(syscall.UTF16ToString(buf[:]))
+	}
+	return isSandboxAccount(os.Getenv("USERNAME"))
+}
+
+func isSandboxAccount(name string) bool {
+	name = name[strings.LastIndexByte(name, '\\')+1:]
+	return strings.EqualFold(name, "CodexSandboxOffline") || strings.EqualFold(name, "CodexSandboxOnline")
+}
 
 type dataBlob struct {
 	Size uint32
@@ -34,10 +54,11 @@ func dpapi(data []byte, decrypt bool) ([]byte, error) {
 		proc = unprotectData
 	}
 	// CRYPTPROTECT_UI_FORBIDDEN; user-scoped encryption (no LOCAL_MACHINE flag).
-	ok, _, _ := proc.Call(uintptr(unsafe.Pointer(&in)), 0, 0, 0, 0, 1, uintptr(unsafe.Pointer(&out)))
+	ok, _, callErr := proc.Call(uintptr(unsafe.Pointer(&in)), 0, 0, 0, 0, 1, uintptr(unsafe.Pointer(&out)))
 	runtime.KeepAlive(data)
 	if ok == 0 {
-		return nil, errors.New("Windows 系统加密失败，请使用当前 Windows 用户重新配置密钥")
+		code, _ := callErr.(syscall.Errno)
+		return nil, dpapiError(decrypt, code)
 	}
 	defer localFree.Call(uintptr(unsafe.Pointer(out.Data)))
 	if out.Size == 0 || out.Size > 64*1024 {
@@ -49,9 +70,30 @@ func dpapi(data []byte, decrypt bool) ([]byte, error) {
 	return result, nil
 }
 
+func dpapiError(decrypt bool, code syscall.Errno) error {
+	if decrypt {
+		return keyAccessError(fmt.Sprintf("Windows 无法解密 API 密钥（DPAPI 0x%08X）。请用保存密钥的 Windows 账户打开生图面板。若已更换账户，请在新账户下重新配置。", uint32(code)))
+	}
+	return keyAccessError(fmt.Sprintf("Windows 无法加密 API 密钥（DPAPI 0x%08X），原配置未更改。请在文件资源管理器中双击「配置图片服务.cmd」重试。", uint32(code)))
+}
+
 func (platformVault) Seal(key string) (storedSecret, error) {
-	data, err := dpapi([]byte(key), false)
-	return storedSecret{Kind: "windows-dpapi", Data: base64.StdEncoding.EncodeToString(data)}, err
+	input := []byte(key)
+	defer clear(input)
+	data, err := dpapi(input, false)
+	if err != nil {
+		return storedSecret{}, err
+	}
+	// Verify the new blob before replacing a working configuration.
+	plain, err := dpapi(data, true)
+	if err != nil {
+		return storedSecret{}, fmt.Errorf("保存前的回读校验失败，原配置未更改。%w", err)
+	}
+	defer clear(plain)
+	if !bytes.Equal(plain, input) {
+		return storedSecret{}, errors.New("Windows 密钥回读校验失败，原配置未更改")
+	}
+	return storedSecret{Kind: "windows-dpapi", Data: base64.StdEncoding.EncodeToString(data)}, nil
 }
 func (platformVault) Open(secret storedSecret) (string, error) {
 	if secret.Kind != "windows-dpapi" {
@@ -62,6 +104,7 @@ func (platformVault) Open(secret storedSecret) (string, error) {
 		return "", errors.New("invalid encrypted credential")
 	}
 	plain, err := dpapi(data, true)
+	defer clear(plain)
 	return string(plain), err
 }
 func (platformVault) Delete(storedSecret) {}

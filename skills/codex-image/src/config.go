@@ -16,6 +16,13 @@ import (
 
 var errNotConfigured = errors.New("请运行 configure，选择 Codex 账号或配置 API 服务")
 
+// Only explicitly sanitized vault errors may reach status or the browser.
+type keyAccessError string
+
+func (e keyAccessError) Error() string { return string(e) }
+
+const errWindowsSandbox keyAccessError = "当前程序由 Codex 的独立沙盒账户运行，无法使用登录用户保存的密钥。请用登录 Windows 的账户运行。在技能目录双击「配置图片服务.cmd」可配置密钥，已配置请双击「打开生图面板.cmd」。"
+
 type storedSecret struct {
 	Kind string `json:"kind"`
 	Data string `json:"data"`
@@ -41,8 +48,9 @@ type settings struct {
 }
 
 type configStore struct {
-	path  string
-	vault keyVault
+	path           string
+	vault          keyVault
+	windowsSandbox bool
 }
 
 func defaultConfigStore() (*configStore, error) {
@@ -65,7 +73,11 @@ func storeIn(dir string) *configStore {
 			name = legacy
 		}
 	}
-	return &configStore{path: filepath.Join(dir, name, "config.json"), vault: platformVault{service: name}}
+	return &configStore{
+		path:           filepath.Join(dir, name, "config.json"),
+		vault:          platformVault{service: name},
+		windowsSandbox: windowsSandboxAccount(),
+	}
 }
 
 func randomID() string {
@@ -80,6 +92,9 @@ func randomID() string {
 // environment key, and a broken local config never silently changes providers.
 func (s *configStore) Resolve(requireKey bool) (settings, error) {
 	data, err := os.ReadFile(s.path)
+	if requireKey && s.windowsSandbox && !os.IsNotExist(err) {
+		return settings{Source: "windows-sandbox"}, errWindowsSandbox
+	}
 	if err == nil {
 		var disk diskConfig
 		if len(data) > 64*1024 || json.Unmarshal(data, &disk) != nil || disk.Version != 1 || disk.Secret.Data == "" {
@@ -91,10 +106,14 @@ func (s *configStore) Resolve(requireKey bool) (settings, error) {
 		}
 		value := settings{APIURL: base, Source: "local", Storage: disk.Secret.Kind}
 		if requireKey {
-			value.APIKey, err = s.vault.Open(disk.Secret)
-			if err != nil || validateKey(value.APIKey) != nil {
-				return settings{APIURL: base, Source: "local", Storage: disk.Secret.Kind}, errors.New("无法读取已保存的密钥，请解锁系统凭据存储，或运行 configure 重新填写密钥")
+			key, err := s.vault.Open(disk.Secret)
+			if msg, ok := err.(keyAccessError); ok {
+				return value, msg
 			}
+			if err != nil || validateKey(key) != nil {
+				return value, errors.New("无法读取已保存的密钥，请解锁系统凭据存储，或运行 configure 重新填写密钥")
+			}
+			value.APIKey = key
 		}
 		return value, nil
 	}
@@ -103,6 +122,10 @@ func (s *configStore) Resolve(requireKey bool) (settings, error) {
 	}
 	key := strings.TrimSpace(os.Getenv("CODEX_API_KEY"))
 	base := strings.TrimSpace(os.Getenv("CODEX_API_URL"))
+	// A complete environment-only configuration doesn't need DPAPI.
+	if requireKey && s.windowsSandbox && (base == "" || key == "") {
+		return settings{Source: "windows-sandbox"}, errWindowsSandbox
+	}
 	if base == "" {
 		if key != "" {
 			return settings{Source: "environment"}, errors.New("必须同时设置 CODEX_API_URL 和 CODEX_API_KEY，或运行 configure 保存完整配置")
@@ -191,6 +214,9 @@ func validateKey(key string) error {
 }
 
 func (s *configStore) Save(base, key string) error {
+	if s.windowsSandbox {
+		return errWindowsSandbox
+	}
 	base, err := normalizeAPIBase(base)
 	if err != nil {
 		return err
@@ -240,13 +266,31 @@ func (s *configStore) Save(base, key string) error {
 }
 
 func (s *configStore) Status() map[string]any {
-	if channel, err := s.channel(); err != nil {
-		return map[string]any{"version": "v" + version, "channel": "invalid", "configured": false, "message": err.Error()}
-	} else if channel == "codex" {
-		return map[string]any{"version": "v" + version, "configured": true, "channel": channel, "source": channel,
+	channel, err := s.channel()
+	var result map[string]any
+	switch {
+	case err != nil:
+		result = map[string]any{"version": "v" + version, "channel": "invalid", "configured": false, "message": err.Error()}
+	case channel == "codex":
+		result = map[string]any{"version": "v" + version, "configured": true, "channel": channel, "source": channel,
 			"message": "已选择 Codex 账号，聊天使用当前会话的内置生图工具。运行 status --check 检查面板连接，不会生成图片。"}
+	default:
+		result = s.apiStatus()
 	}
-	return s.apiStatus()
+	// Also report the restriction when switching from account mode to API.
+	if s.windowsSandbox {
+		addWindowsKeyHint(result)
+	}
+	return result
+}
+
+func addWindowsKeyHint(result map[string]any) {
+	dir := `%USERPROFILE%\.codex\skills\codex-image`
+	if exe, err := os.Executable(); err == nil && filepath.Base(filepath.Dir(exe)) == "bin" {
+		dir = filepath.Dir(filepath.Dir(exe))
+	}
+	result["requires_windows_user"] = true
+	result["skill_dir"] = dir
 }
 
 func (s *configStore) apiStatus() map[string]any {

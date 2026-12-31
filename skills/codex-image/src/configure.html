@@ -30,6 +30,18 @@ main{margin-top:36px}.heading{display:flex;align-items:center;justify-content:sp
 <div class="hint" id="accountHint">保存后，在 Codex 新对话中输入 <code>使用 $codex-image 打开生图面板</code>。</div>
 </div>
 <div id="apiPane" hidden>
+<div id="windowsHelp" role="status" hidden>
+<h2>请用登录 Windows 的账户配置 API</h2>
+<p>此页面运行在 Codex 独立沙盒账户下，无法使用你的 Windows 密钥存储。无需关闭沙盒或使用管理员权限。</p>
+<div class="source"><code id="skillDir"></code></div>
+<button type="button" class="secondary small" id="copyDir">复制目录路径</button>
+<ol>
+<li>打开文件资源管理器，将上面的路径粘贴到地址栏并回车。</li>
+<li>双击 <strong>配置图片服务.cmd</strong>，在新页面保存密钥。已保存过可跳过这一步。</li>
+<li>双击 <strong>打开生图面板.cmd</strong> 即可使用。</li>
+</ol>
+</div>
+<div id="apiFields" hidden>
 <div class="source" id="source" role="status">正在读取配置状态…</div>
 <form id="form" autocomplete="off">
 <div class="field"><label for="url">API 地址</label><input id="url" name="api-url" type="text" inputmode="url" spellcheck="false" placeholder="https://你的服务地址" maxlength="2048" required><div class="hint">填写服务商提供的 API 地址，带不带 /v1 都可以。</div></div>
@@ -44,6 +56,7 @@ main{margin-top:36px}.heading{display:flex;align-items:center;justify-content:sp
 </section>
 <img id="preview" class="preview" alt="测试生成的图片" hidden>
 <details><summary>检测说明与生图测试</summary><p>模型自动选择：优先选择 2.6 闪焰、2.6 日耀、2.5 闪焰、2.5 日耀，再查找基础型号。聊天生图优先使用已保存的模型。</p><p>“检测连接”只访问模型列表，不发起生图请求。部分服务隐藏图片模型，检测通过也不能保证图片生成可用。</p><button id="image-test" type="button" class="secondary small">测试生图（可能计费）</button><p>生图测试会请求 1 张 1024 × 1024、低质量图片。费用以你的服务商为准。测试当前填写的信息，不会自动保存。</p></details>
+</div>
 </div>
 <div id="message" class="message" role="status" aria-live="polite" hidden></div>
 </section>
@@ -83,7 +96,7 @@ async function toggleKey(){
   if(el('url').value.trim()!==savedBase){message('API 地址已修改。请重新输入对应密钥；显示已保存的密钥前请恢复原地址。','warning');return;}
   setBusy(true);
   try{const result=await call('reveal-key',{});el('key').value=result.api_key;revealedValue=result.api_key;revealedSavedKey=true;}
-  catch{message('无法显示已保存的密钥，请重新填写或解锁系统凭据存储。','error');return;}
+  catch(e){message(e.result?.message||'无法显示已保存的密钥，请重新填写或解锁系统凭据存储。','error');return;}
   finally{setBusy(false);}
  }
  el('key').type='text';el('toggle').textContent='隐藏';el('toggle').setAttribute('aria-pressed','true');
@@ -95,6 +108,7 @@ async function call(path,body){
 }
 function selectTab(account){
  hideKey();
+ if(account)el('storage').textContent='本机只记录通道选择，账号登录由 Codex 管理。请勿提供账号密码或登录文件。';
  el('message').hidden=true;
  el('accountPane').hidden=!account;el('apiPane').hidden=account;
  el('chooseAccount').setAttribute('aria-pressed',String(account));
@@ -102,11 +116,10 @@ function selectTab(account){
 }
 async function refresh(){
  const state=await call('status');
- el('current').textContent=state.channel==='codex'?'当前使用 Codex 账号 · 重新打开面板后生效':state.configured?'当前使用 API 服务 · 切换通道不会删除已保存的密钥':state.channel==='invalid'?state.message:'选择一种方式并保存，之后可随时切换。';
+ el('current').textContent=state.channel==='codex'?'当前使用 Codex 账号 · 重新打开面板后生效':state.requires_windows_user?'当前窗口仅可配置 Codex 账号。选择「API 服务」可查看配置步骤。':state.configured?'当前使用 API 服务 · 切换通道不会删除已保存的密钥':state.channel==='invalid'?state.message:'选择一种方式并保存，之后可随时切换。';
  const account=state.channel==='codex'||state.source==='none';
  selectTab(account);
- if(state.channel!=='codex')renderAPI(state);
- else el('storage').textContent='本机只记录通道选择，账号登录由 Codex 管理。请勿提供账号密码或登录文件。';
+ if(!account)renderAPI(state);
  setBusy(false);
 }
 el('chooseAccount').onclick=()=>selectTab(true);
@@ -134,13 +147,24 @@ async function accountAction(save){
 }
 el('accountCheck').onclick=()=>accountAction(false);
 el('accountSave').onclick=()=>accountAction(true);
+el('copyDir').onclick=async()=>{
+ try{await navigator.clipboard.writeText(el('skillDir').textContent);el('copyDir').textContent='目录路径已复制';}
+ catch{message('请手动选中并复制上面的目录路径。','warning');}
+};
 function renderAPI(state){
+ el('windowsHelp').hidden=!state.requires_windows_user;
+ el('apiFields').hidden=Boolean(state.requires_windows_user);
+ if(state.requires_windows_user){
+  el('skillDir').textContent=state.skill_dir;
+  el('storage').textContent='密钥仅通过登录用户的 Windows 加密功能保存。';
+  return;
+ }
  hasSavedKey=Boolean(state.configured);savedBase=state.api_url||'';
  el('url').value=state.api_url||'';
  if(state.configured){
   el('source').className='source good';el('source').textContent=state.source==='local'?'✓ 已有本地 API 配置，保存后启用':'✓ 已检测到环境变量配置；保存后将使用本地配置';
   el('key').placeholder='已配置密钥；留空可沿用';el('keyhint').textContent='点击显示可查看已保存密钥，30 秒后自动隐藏。切换服务地址时请重新输入对应密钥。';
- }else{el('source').className='source';el('source').textContent=state.source==='local'?'已有配置需要修复，请重新填写密钥':'首次使用 · 填写下方信息即可完成配置';if(state.source==='local')message(state.message,'warning');}
+ }else{el('source').className='source';el('source').textContent=state.source==='local'?'暂时无法读取本地配置，请查看下方提示':'首次使用 · 填写下方信息即可完成配置';if(state.source==='local')message(state.message,'warning');}
  const storage=state.storage==='macos-keychain'?'密钥保存在 macOS 钥匙串。':state.storage==='windows-dpapi'?'密钥通过 Windows 当前用户加密保存。':'';
  el('storage').textContent=storage+'配置保存在当前系统用户目录，升级 Skill 后仍然保留。保存后无需重启 Codex。';
 }

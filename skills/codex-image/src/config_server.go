@@ -243,6 +243,18 @@ func (s *configurationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		writeConfigJSON(w, 200, map[string]bool{"saved": true})
 		return
 	}
+	// Account setup above does not use DPAPI. Block API operations before
+	// reading a submitted key or contacting a provider in a sandbox account.
+	if s.store.windowsSandbox {
+		code := http.StatusForbidden
+		if r.URL.Path == "/api/api-status" {
+			code = http.StatusOK
+		}
+		result := map[string]any{"channel": "api", "configured": false, "message": errWindowsSandbox.Error()}
+		addWindowsKeyHint(result)
+		writeConfigJSON(w, code, result)
+		return
+	}
 	if r.URL.Path == "/api/api-status" {
 		writeConfigJSON(w, 200, s.store.apiStatus())
 		return
@@ -254,7 +266,7 @@ func (s *configurationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		current, err := s.store.Resolve(true)
 		s.mu.Unlock()
 		if err != nil {
-			writeConfigJSON(w, http.StatusBadRequest, map[string]string{"message": "无法显示已保存的密钥，请重新填写或解锁系统凭据存储"})
+			writeConfigJSON(w, http.StatusBadRequest, map[string]string{"message": err.Error()})
 			return
 		}
 		writeConfigJSON(w, http.StatusOK, map[string]string{"api_key": current.APIKey, "api_url": current.APIURL})
@@ -278,7 +290,9 @@ func (s *configurationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	s.mu.Lock()
 	if err == nil && key == "" {
 		current, loadErr := s.store.Resolve(true)
-		if loadErr != nil {
+		if msg, ok := loadErr.(keyAccessError); ok {
+			err = msg
+		} else if loadErr != nil {
 			err = errors.New("请重新填写 API 密钥")
 		} else if current.APIURL != base {
 			err = errors.New("切换 API 地址时，请重新粘贴对应服务的密钥")

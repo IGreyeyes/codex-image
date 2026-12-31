@@ -20,9 +20,11 @@ On macOS, run `chmod +x <executable>` if execute permission was not preserved. D
 
 ## 先确定使用的通道
 
-收到生成、改图、反推、查询模型或打开面板的请求时，先运行选定的程序 `status`，按 `channel` 处理。只检查版本或更新时无需检查图片服务。用户当次指定的工具优先。
+收到配置服务、生成、改图、反推、查询模型或打开面板的请求时，先运行选定的程序 `status`，按 `channel` 处理。只检查版本或更新时无需检查图片服务。用户当次指定的工具优先。
 
-- `configured: false` 时运行 `configure`，请用户在本机选择「Codex 账号」或「API 服务」并保存。不要索取密钥、登录文件或令牌。配置未完成时不要提交任务。
+- Windows 先看 `requires_windows_user`。为 true 时，独立沙盒账户无法判断登录用户是否已保存 API 密钥。继续使用 Codex 账号或已配置的环境变量时照常处理。需要配置或使用本地 API 密钥时，通过 Codex 正常的命令审批流程，获准后用登录 Windows 的账户运行同一程序的 `status`，再判断是否需要 `configure`。后续涉及本地密钥的配置、面板、模型查询和创作命令也要在同一账户下执行。申请仅限当前需要的命令，无需管理员权限。不要重放已提交或结果不明的创作请求。
+- 若无法用登录账户运行、用户拒绝授权或重查仍提示 `requires_windows_user`，不要反复打开沙盒配置页。给出返回的 `skill_dir`，请用户在文件资源管理器中双击「配置图片服务.cmd」，已保存过则直接双击「打开生图面板.cmd」。不要关闭沙盒、复制密钥或更改加密范围。用户只想选择 Codex 账号时仍可运行 `configure` 选择账号模式。
+- 排除上述账户问题后，`configured: false` 时运行 `configure`，请用户在本机选择「Codex 账号」或「API 服务」并保存。不要索取密钥、登录文件或令牌。配置未完成时不要提交任务。
 - `channel: codex` 表示用户选择了账号模式。聊天直接生图和改图使用当前会话内置 `image_gen` 工具，按内置 `$imagegen` 的工作流程执行。普通对话不要再启动另一个 Codex，也不要再次运行 `generate` 或 `edit` 提交同一任务。使用随附参考图，编辑前查看图片，明确保留要求。成品按用户要求保存到项目目录或 `output/imagegen`，检查原图和实际尺寸。模型标注「Codex 自动选择」。
 - 账号模式下，用户要面板就运行 `panel`，要图片反推或编辑模板就运行 `panel --mode reverse`。面板调用用户本机 Codex，由用户点击提交。`status --check` 仅检查本机面板所需的 ChatGPT 登录与生图能力，不生图。`configured: true` 只表示已选择该通道。面板连接失败时提示检查同一系统用户的 Codex 登录和版本。
 - 账号模式支持参考图、透明背景、逐张生成和结构化反推。默认 1 张，尺寸画质自动。按面板默认设置时用 `panel --show-defaults` 读取本通道设置。画幅、像素、画质仅作为文字偏好，不能保证精确参数。多张逐张消耗额度。明确要求指定日耀、闪焰或其他型号时说明无法锁定，除非用户接受实验性偏好或自动选择，否则不要提交。视频和蒙版需要 API 服务。无法调用、拒绝、超时或出错均停止，禁止自动切换到 API 或重复提交。
@@ -150,7 +152,7 @@ Read [references/batch-format.md](references/batch-format.md) before preparing a
 
 - Run `<executable> status` to inspect `configured`, `source`, `api_url`, and `message`. It never returns a key.
 - `configured` only confirms that local credentials are readable; it does not prove remote authentication or image permissions. Do not claim API access was verified from `status` alone.
-- For first use, missing/inaccessible credentials, or a request to change settings, run `<executable> configure`. This launches a detached local configuration page and returns immediately. Do not background it with shell scripts or wait for its server to exit.
+- Before opening an API configuration page on Windows, follow the Windows account check above. For first use, missing/inaccessible credentials, or a request to change settings, run `<executable> configure`. This launches a detached local configuration page and returns immediately. Do not background it with shell scripts or wait for its server to exit.
 - Tell the user to fill in the API address and key in the browser and click **保存配置**. If the browser did not open, provide the returned local `url` as a clickable link. This temporary link is valid for 15 minutes on the user's machine.
 - Saving first queries the submitted key's model list. A recognized GPT Image 2, 2.5 or 2.6 model (including Flare and Sunburst) allows a normal save. If none is listed, or the list is unsupported/incompatible, the page warns and leaves the old configuration unchanged; only the user's explicit **仍然保存** action saves an unverified service. Authentication/network/rate-limit/server errors block saving even with this confirmation. Never click the override for the user.
 - Never ask for the key in chat, put it into a command, or fill it through automation. The user enters it directly in the local page; only that program handles it.

@@ -9,6 +9,7 @@ import (
 	"syscall"
 )
 
+func windowsSandboxAccount() bool         { return false }
 func replaceConfig(from, to string) error { return os.Rename(from, to) }
 func detach(cmd *exec.Cmd)                { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 func openBrowser(address string) error {
