@@ -128,8 +128,13 @@ func TestReverseFlow(t *testing.T) {
 		if !body.Stream || r.Header.Get("Accept") != "text/event-stream" {
 			t.Error("existing settings must default to streaming")
 		}
-		if calls.Load() > 1 {
+		if calls.Load() == 2 {
 			http.Error(w, "fixture-panel-test-key", 429)
+			return
+		}
+		if calls.Load() == 3 {
+			w.WriteHeader(http.StatusBadGateway)
+			io.WriteString(w, `{"error":{"message":"Upstream service temporarily unavailable","root_cause":"The image requires 35560 patches after processing, which exceeds the maximum of 30000. fixture-panel-test-key"}}`)
 			return
 		}
 		io.WriteString(w, `{"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"{\"prompt\":\"测试成图\",\"analysis\":\"测试分析\"}"}]}]}`)
@@ -185,5 +190,18 @@ func TestReverseFlow(t *testing.T) {
 	w = submit(srv.URL+"/v1", ui.panel.nonce)
 	if calls.Load() != 2 || !strings.Contains(w.Body.String(), "429") || strings.Contains(w.Body.String(), "fixture-panel-test-key") || ui.panel.reverse.Prompt != "测试成图" {
 		t.Fatal("retry or error leak")
+	}
+	w = submit(srv.URL+"/v1", ui.panel.nonce)
+	var state struct {
+		Error   string `json:"reverse_error"`
+		Reverse *reverseResult
+	}
+	if calls.Load() != 3 || json.Unmarshal(w.Body.Bytes(), &state) != nil || state.Reverse == nil || state.Reverse.Prompt != "测试成图" || strings.Contains(w.Body.String(), "fixture-panel-test-key") {
+		t.Fatal("retried, discarded previous result or leaked upstream data")
+	}
+	for _, want := range []string{"分辨率过高", "35560", "30000", "90%", "裁剪", "重新上传"} {
+		if !strings.Contains(state.Error, want) {
+			t.Errorf("missing %q in %q", want, state.Error)
+		}
 	}
 }

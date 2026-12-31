@@ -19,7 +19,7 @@
 #reversePane .revFields{display:grid;gap:12px}
 #revStatus,#revNotice,#revSource{font-size:12px;overflow-wrap:anywhere;color:#6c6d7b}
 #revStatus:empty,#revNotice:empty{display:none}
-#revError,#templateError{color:#a14124;font-size:13px;overflow-wrap:anywhere}
+#revError,#templateError{color:#a14124;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
 #revError:empty{display:none}
 #templateDialog{background:white;padding:24px;border:0;border-radius:15px;width:min(710px,94vw);max-height:90vh;color:var(--ink)}
 #templateDialog .row{margin:12px 0;flex-wrap:wrap}
@@ -173,6 +173,9 @@ function setReverseFile(file){
  $('revPreview').hidden=!file;$('dropText').hidden=!!file
  if(lastReverseID&&file!==resultFile)$('revStatus').textContent='正在显示上一次反推结果，请对新图片重新反推。'
  reverseControls()
+}
+$('revPreview').onload=({target})=>{
+ if(revImage)$('revSource').textContent=revImage.name+' · '+target.naturalWidth+' × '+target.naturalHeight+' 像素'
 }
 $('dropZone').onclick=()=>$('revFile').click()
 $('removeRev').onclick=()=>setReverseFile(null)

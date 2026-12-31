@@ -1,4 +1,4 @@
-f6de41bc863502818ee2fd214c72a973694306ad127721c4709fd4a64e59f231  skills/codex-image/bin/codex-image-darwin-amd64
-e71629a97ce56cdd930414a6b24676e28bfad3a44f4ff23008a50a1af1b2f87f  skills/codex-image/bin/codex-image-darwin-arm64
-35c1bf3e15e418c27a9e8314987abcc3d424b892a2a8a2fa473ac99e902e7413  skills/codex-image/bin/codex-image-windows-amd64.exe
-0bc423da10b7dc2b1d5e15ba9c48c8d4df3d15fa416bb80a3529618f73a53186  skills/codex-image/bin/codex-image-windows-arm64.exe
+b571fa86ddfe9dbf7720e59265624871093d618afe11307a53be5590e2c3a29f  skills/codex-image/bin/codex-image-darwin-amd64
+89320d93cdd6240259e2db0162cd449eb7b29b64e9bc945ced3afa84e1fa2a3e  skills/codex-image/bin/codex-image-darwin-arm64
+e5a19b16c22dcfde36f827b0c9e768a882f4da4748ed9cd2f8da1d21b8971868  skills/codex-image/bin/codex-image-windows-amd64.exe
+c52c6ee1a9203854328b232383fe93de2418f68f3e245b6a876f56065a55dc35  skills/codex-image/bin/codex-image-windows-arm64.exe

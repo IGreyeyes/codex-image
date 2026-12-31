@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -151,7 +152,12 @@ func analyzeImage(ctx context.Context, cfg settings, opt reverseOptions, data []
 		return nil, errors.New("反推网关超时（HTTP 504），上游可能仍在处理。再次提交前请先核对服务记录")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("反推失败（HTTP %d）。请检查模型权限和服务对图片输入、接收方式、推理强度及结构化输出的支持", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		fallback := fmt.Errorf("反推失败（HTTP %d）。请检查模型权限和服务对图片输入、接收方式、推理强度及结构化输出的支持", resp.StatusCode)
+		if resp.StatusCode == http.StatusBadGateway {
+			fallback = errors.New("反推失败（HTTP 502），请先核对服务记录。若原图分辨率较高，可缩小图片尺寸或裁剪后重新上传")
+		}
+		return nil, reverseFailure(body, fallback)
 	}
 	return readReverseReply(resp.Body, progress)
 }

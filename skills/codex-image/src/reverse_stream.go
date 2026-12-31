@@ -31,7 +31,10 @@ type reverseResponse struct {
 // A completed snapshot and its deltas describe the same text. Prefer the
 // snapshot when present and never concatenate the two representations.
 func (out reverseResponse) result(fallback string) (*reverseResult, error) {
-	if out.Error != nil || (out.Status != "" && out.Status != "completed") {
+	if out.Error != nil {
+		return nil, reverseFailure(*out.Error, errReverseIncomplete)
+	}
+	if out.Status != "" && out.Status != "completed" {
 		return nil, errReverseIncomplete
 	}
 	var text strings.Builder
@@ -142,7 +145,9 @@ func readReverseReply(body io.Reader, progress func(int)) (*reverseResult, error
 			parts.WriteString(event.Text)
 		case "response.refusal.delta", "response.refusal.done":
 			return nil, errReverseRefused
-		case "response.failed", "response.incomplete", "response.cancelled", "error":
+		case "response.failed", "error":
+			return nil, reverseFailure(data, errReverseIncomplete)
+		case "response.incomplete", "response.cancelled":
 			return nil, errReverseIncomplete
 		case "response.completed":
 			if parts.Len() > 0 {

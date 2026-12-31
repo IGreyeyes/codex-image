@@ -267,8 +267,12 @@ func (c *codexClient) turn(dir, instruction, text string, refs []string, reverse
 		var p struct {
 			ThreadID, TurnID string
 			Item             codexItem
-			Turn             struct{ ID, Status string }
-			WillRetry        bool
+			Error            json.RawMessage
+			Turn             struct {
+				ID, Status string
+				Error      json.RawMessage
+			}
+			WillRetry bool
 		}
 		if json.Unmarshal(m.Params, &p) != nil {
 			return item, errCodexStream
@@ -293,14 +297,22 @@ func (c *codexClient) turn(dir, instruction, text string, refs []string, reverse
 			}
 		case "error":
 			if !p.WillRetry {
-				return item, errors.New("Codex 返回错误，请检查账号额度、模型权限和网络")
+				err := errors.New("Codex 返回错误，请检查账号额度、模型权限和网络")
+				if reverse {
+					err = reverseFailure(p.Error, err)
+				}
+				return item, err
 			}
 		case "turn/completed":
 			if p.Turn.ID != turn.Turn.ID {
 				continue
 			}
 			if p.Turn.Status != "completed" {
-				return item, errors.New("Codex 会话未成功完成，请检查网络和账号权限")
+				err := errors.New("Codex 会话未成功完成，请检查网络和账号权限")
+				if reverse {
+					err = reverseFailure(p.Turn.Error, err)
+				}
+				return item, err
 			}
 			if reverse && item.Text != "" {
 				return item, nil
