@@ -19,5 +19,6 @@ mkdir -p "$(dirname "$dest")"
 cp -R "$src" "$dest"
 chmod +x "$dest"/bin/codex-image-darwin-* "$dest"/*.command
 printf 'Codex Image 已安装到 %s\n' "$dest"
-echo '请在 Codex 新对话输入 $codex-image 配置图片服务。'
+if [ "${1:-}" != "--quiet" ]; then "$dest/bin/codex-image-darwin-$arch" configure; fi
+echo '可在配置页选择 Codex 调用偏好，或在新对话输入 $codex-image。'
 echo '只在本机配置页输入自己的 API 密钥，无需发给任何人。'

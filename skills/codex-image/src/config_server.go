@@ -90,7 +90,7 @@ func launchLocalUI(noBrowser bool, start *panelLaunch) error {
 	}
 	result.Message = "请在本地配置页填写信息。保存后立即生效，无需重启 Codex；页面在 15 分钟后失效。"
 	if start != nil {
-		result.Message = "生图面板已就绪。链接有效期 1 小时，只有点击生成按钮才会提交请求。"
+		result.Message = "生图面板已就绪。链接有效期 1 小时，点击生成或反推时才会提交对应的创作请求。"
 	}
 	if !result.BrowserOpened {
 		result.Message += " 请用浏览器打开 url 字段中的地址。"
@@ -177,8 +177,11 @@ func (s *configurationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; img-src data: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 		html := configureHTML
 		if s.panel != nil {
-			html = panelHTML
+			html = strings.Replace(panelHTML, "{{REVERSE}}", reverseHTML, 1)
+			html = strings.Replace(html, "{{UPDATE}}", updateHTML, 1)
+			html = strings.ReplaceAll(html, "{{VERSION}}", version)
 		}
+		html = strings.Replace(html, "{{PREFERENCES}}", preferencesHTML, 1)
 		_, _ = io.WriteString(w, strings.ReplaceAll(html, "{{NONCE}}", nonce))
 		return
 	}
@@ -188,6 +191,14 @@ func (s *configurationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
 		writeConfigJSON(w, http.StatusUnauthorized, map[string]string{"message": "配置链接无效或已过期，请回到 Codex 重新打开配置页"})
+		return
+	}
+	if r.URL.Path == "/api/preferences" {
+		if r.Method != "GET" && (r.Method != "POST" || r.Header.Get("Origin") != "http://"+s.host || r.Header.Get("Content-Type") != "application/json") {
+			panelError(w, 403, "请使用本机页面修改偏好")
+			return
+		}
+		s.preferences(w, r)
 		return
 	}
 	if s.panel != nil {
@@ -379,13 +390,10 @@ func checkConnection(ctx context.Context, base, key string) connectionResult {
 	}
 	ids = displayModelIDs(ids, key)
 	if !hasImageModel(ids) {
-		return connectionResult{Level: "warning", Message: "未发现自动选用的 gpt-image-2 或 gpt-image-2.5。其他图片或视频模型仍可在对话中指定，请核对列表后决定是否保存。", Models: ids, ModelsChecked: true}
+		return connectionResult{Level: "warning", Message: "未发现可自动选择的 gpt-image-2、gpt-image-2.5 或 2.6 系列模型。其他图片或视频模型仍可在对话中指定，请核对列表后决定是否保存。", Models: ids, ModelsChecked: true}
 	}
 	model := listedImageModel(ids)
-	message := "模型列表接口访问成功，已发现 gpt-image-2。实际生图仍以图片接口结果为准。"
-	if model == preferredModel {
-		message = "模型列表接口访问成功，已发现 gpt-image-2.5，将优先使用。实际生图仍以图片接口结果为准。"
-	}
+	message := "已检测到 " + model + "。仅表示自动选择结果，实际生图以图片接口为准。"
 	return connectionResult{OK: true, Level: "success", Message: message, Model: model, Models: ids, ModelsChecked: true}
 }
 

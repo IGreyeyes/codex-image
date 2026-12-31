@@ -71,6 +71,20 @@ func endpoint(base, operation string) string {
 	return base + "/images/" + operation
 }
 
+func validateQuality(model, q string) error {
+	switch q {
+	case "auto", "low", "medium", "high":
+		return nil
+	case "xhigh", "max":
+		if model == "auto" || premiumModel.MatchString(model) {
+			return nil
+		}
+		return errors.New("超高和极致仅适用于 GPT Image 2.5 / 2.6 系列，请改选模型或画质")
+	default:
+		return errors.New("quality must be auto, low, medium, high, xhigh, or max")
+	}
+}
+
 func validateCommon(args commonArgs) error {
 	if args.n < 1 || args.n > 10 {
 		return errors.New("n must be from 1 to 10")
@@ -81,10 +95,14 @@ func validateCommon(args commonArgs) error {
 	if args.timeout <= 0 {
 		return errors.New("--timeout must be positive")
 	}
-	if args.quality != "low" && args.quality != "medium" && args.quality != "high" && args.quality != "auto" {
-		return errors.New("quality must be low, medium, high, or auto")
+	model, err := resolveModel(args.model)
+	if err != nil {
+		return err
 	}
-	_, err := resolveSize(args.size)
+	if err = validateQuality(model, args.quality); err != nil {
+		return err
+	}
+	_, err = resolveSize(args.size)
 	return err
 }
 
@@ -386,10 +404,11 @@ func printJSON(value any) {
 
 func parseCommon(fs *flag.FlagSet, argv []string, args *commonArgs) error {
 	var timeout float64
-	fs.StringVar(&args.model, "model", imageDefault(), "auto prefers gpt-image-2.5 when listed, otherwise gpt-image-2; or specify an exact model")
+	store, _ := defaultConfigStore()
+	fs.StringVar(&args.model, "model", chatModel(store), "saved panel model, auto (prefers 2.6 Flare), or an exact model")
 	args.modelSelector = &imageModelSelector{}
-	fs.StringVar(&args.size, "size", defaultSize, "1K, 2K, 4K, auto or WIDTHxHEIGHT")
-	fs.StringVar(&args.quality, "quality", defaultQuality, "low, medium, high, or auto")
+	fs.StringVar(&args.size, "size", "auto", "1K, 2K, 4K, auto or WIDTHxHEIGHT")
+	fs.StringVar(&args.quality, "quality", defaultQuality, "auto, low, medium, high, xhigh, or max")
 	fs.BoolVar(&args.transparent, "transparent", false, "request a transparent PNG and verify output transparency")
 	fs.IntVar(&args.n, "n", 1, "number of variants (1-10)")
 	fs.StringVar(&args.outDir, "out-dir", defaultOutDir, "default output directory")
@@ -569,7 +588,7 @@ func runBatch(argv []string) error {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Usage: codex-image <configure|status|panel|models|generate|generate-batch|edit|video> [options]")
+	fmt.Fprintln(os.Stderr, "Usage: codex-image <version|update|configure|status|panel|models|generate|generate-batch|edit|video> [options]")
 	fmt.Fprintln(os.Stderr, "configure: 打开本地中文配置页；status: 查看配置状态（不显示密钥）")
 }
 
@@ -579,6 +598,10 @@ func main() {
 	}
 	var err error
 	switch os.Args[1] {
+	case "version", "--version":
+		fmt.Println("v" + version)
+	case "update":
+		err = runUpdate(os.Args[2:])
 	case "configure":
 		err = runConfigure(os.Args[2:])
 	case "status":

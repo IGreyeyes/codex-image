@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,10 +22,15 @@ import (
 //go:embed panel.html
 var panelHTML string
 
+//go:embed reverse.html
+var reverseHTML string
+
 // Only the interactive panel is limited to OpenAI image IDs. Use the same
 // pattern for discovery, typed IDs, saved preferences and form submission.
 var panelModelID = regexp.MustCompile(`^(?:openai/)?(?:gpt-image-[0-9]+(?:\.[0-9]+)?(?:-(?:mini|flare|sunburst|latest))?(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?|chatgpt-image-latest|dall-e-[23])$`)
 
+var premiumModel = regexp.MustCompile(`^(?:openai/)?gpt-image-2\.[56](?:-(?:flare|sunburst))?(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$`)
+var errPanelSize = errors.New("宽高须为 16 的倍数，最长边 3840，宽高比 1:3 至 3:1，总像素 655360 至 8294400")
 var errPanelModel = errors.New("面板仅支持 OpenAI 图片模型，请检查模型 ID")
 
 type panelOptions struct {
@@ -33,18 +39,26 @@ type panelOptions struct {
 	Size        string `json:"size"`
 	Quality     string `json:"quality"`
 	N           int    `json:"n"`
+	Tier        string `json:"tier,omitempty"`
+	Ratio       string `json:"ratio,omitempty"`
 }
 type panelLaunch struct {
 	panelOptions
+	Mode   string `json:"mode"`
 	Prompt string `json:"prompt"`
 	OutDir string `json:"out_dir"`
 }
 type imagePanel struct {
-	start     panelLaunch
-	nonce     string
-	busy      bool
-	last      map[string]any
-	lastError string
+	start        panelLaunch
+	nonce        string
+	busy         bool
+	updating     bool
+	last         map[string]any
+	lastError    string
+	reversing    bool
+	reverseError string
+	reverseID    string
+	reverse      *reverseResult
 }
 
 func (o *panelOptions) normalize() error {
@@ -61,11 +75,17 @@ func (o *panelOptions) normalize() error {
 	if err != nil {
 		return errors.New("请填写有效的宽度和高度")
 	}
+	if o.Size != "auto" && (premiumModel.MatchString(o.Model) || o.Model == "gpt-image-2" || o.Model == "auto") {
+		w, h := dimensions(o.Size)
+		if w < 1 || h < 1 || w > 3840 || h > 3840 || w%16 != 0 || h%16 != 0 || w > 3*h || h > 3*w || w*h < 655360 || w*h > 8294400 {
+			return errPanelSize
+		}
+	}
 	if o.N < 1 || o.N > 4 {
 		return errors.New("一次可生成 1 到 4 张图片")
 	}
 	if err := validateCommon(o.args()); err != nil {
-		return errors.New("请检查生成参数")
+		return err
 	}
 	return nil
 }
@@ -86,6 +106,12 @@ func panelDefaults(store *configStore) panelOptions {
 			o.Model = "auto"
 			err = o.normalize()
 		}
+		if err == errPanelSize {
+			// Old releases allowed arbitrary exact pixels. Keep the model and
+			// unrelated settings even when those dimensions need to be reset.
+			o.Size, o.Tier, o.Ratio = "auto", "", ""
+			err = o.normalize()
+		}
 		if err == nil {
 			return o
 		}
@@ -99,23 +125,11 @@ func panelDefaults(store *configStore) panelOptions {
 
 func savePanelDefaults(store *configStore, o panelOptions) error {
 	path := panelDefaultsPath(store)
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".panel-*")
+	data, err := json.Marshal(o)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(o)
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return replaceConfig(f.Name(), path)
+	return writeLocal(path, data, 0600)
 }
 
 func runPanel(argv []string) error {
@@ -127,6 +141,7 @@ func runPanel(argv []string) error {
 	fs := flag.NewFlagSet("panel", flag.ContinueOnError)
 	noBrowser := fs.Bool("no-browser", false, "only print the local panel URL")
 	showDefaults := fs.Bool("show-defaults", false, "print panel defaults without launching a browser or submitting a request")
+	fs.StringVar(&p.Mode, "mode", "generate", "generate or reverse")
 	file := fs.String("prompt-file", "", "pre-fill the prompt from a UTF-8 file")
 	fs.StringVar(&p.Prompt, "prompt", "", "pre-fill prompt")
 	fs.StringVar(&p.Model, "model", p.Model, "initial image model")
@@ -140,6 +155,27 @@ func runPanel(argv []string) error {
 	}
 	if fs.NArg() != 0 {
 		return errors.New("请检查面板参数")
+	}
+	if p.Mode != "generate" && p.Mode != "reverse" {
+		return errors.New("mode must be generate or reverse")
+	}
+	overrideModel, overrideQuality := false, false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "model" {
+			overrideModel = true
+		}
+		if f.Name == "quality" {
+			overrideQuality = true
+		}
+		if f.Name == "size" {
+			p.Ratio = ""
+			p.Tier = ""
+		}
+	})
+	if overrideModel && !overrideQuality {
+		if id, e := resolveModel(p.Model); e == nil && validateQuality(id, p.Quality) != nil {
+			p.Quality = "high"
+		}
 	}
 	if *showDefaults {
 		printJSON(panelDefaults(store))
@@ -173,7 +209,11 @@ func (s *configurationServer) panelState(w http.ResponseWriter) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.panel
-	writeConfigJSON(w, 200, map[string]any{"initial": p.start, "nonce": p.nonce, "busy": p.busy, "last": p.last, "error": p.lastError, "model_pattern": panelModelID.String()})
+	writeConfigJSON(w, 200, map[string]any{
+		"initial": p.start, "nonce": p.nonce, "busy": p.busy, "last": p.last, "error": p.lastError,
+		"reversing": p.reversing, "reverse": p.reverse, "reverse_id": p.reverseID, "reverse_error": p.reverseError,
+		"model_pattern": panelModelID.String(), "premium_pattern": premiumModel.String(),
+	})
 }
 func panelError(w http.ResponseWriter, code int, message string) {
 	writeConfigJSON(w, code, map[string]string{"message": message})
@@ -182,6 +222,12 @@ func panelError(w http.ResponseWriter, code int, message string) {
 func (s *configurationServer) servePanelRequest(w http.ResponseWriter, r *http.Request) {
 	p := s.panel
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/reverse-settings", "POST /api/reverse-settings":
+		s.reverseSettings(w, r)
+	case "POST /api/reverse":
+		s.submitReverse(w, r)
+	case "GET /api/update", "POST /api/update/check", "POST /api/update/apply":
+		s.serveUpdate(w, r)
 	case "GET /api/state":
 		s.panelState(w)
 	case "GET /api/models":
@@ -192,6 +238,7 @@ func (s *configurationServer) servePanelRequest(w http.ResponseWriter, r *http.R
 		}
 		ids, code, err := fetchModelList(r.Context(), cfg.APIURL, cfg.APIKey, 15*time.Second)
 		images := []string{}
+		vision := []string{}
 		warning := ""
 		if err != nil || code < 200 || code >= 300 {
 			warning = "未获取到模型列表，可填写 OpenAI 图片模型 ID 或刷新。"
@@ -200,6 +247,9 @@ func (s *configurationServer) servePanelRequest(w http.ResponseWriter, r *http.R
 			}
 		} else {
 			for _, id := range displayModelIDs(ids, cfg.APIKey) {
+				if slices.Contains(visionModels, id) {
+					vision = append(vision, id)
+				}
 				if panelModelID.MatchString(id) {
 					images = append(images, id)
 				}
@@ -208,7 +258,7 @@ func (s *configurationServer) servePanelRequest(w http.ResponseWriter, r *http.R
 				warning = "当前列表没有 OpenAI 图片模型，请检查模型权限。"
 			}
 		}
-		writeConfigJSON(w, 200, map[string]any{"images": images, "auto": listedImageModel(images), "service": cfg.APIURL, "warning": warning})
+		writeConfigJSON(w, 200, map[string]any{"images": images, "vision": vision, "auto": listedImageModel(images), "service": cfg.APIURL, "warning": warning})
 	case "POST /api/defaults":
 		var opt panelOptions
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&opt) != nil || opt.normalize() != nil {
@@ -345,7 +395,7 @@ func (s *configurationServer) submitPanel(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.mu.Lock()
-	if p.busy || form.Get("nonce") != p.nonce {
+	if p.busy || p.updating || form.Get("nonce") != p.nonce {
 		s.mu.Unlock()
 		panelError(w, 409, "已有请求在处理或已经提交，请刷新查看结果")
 		return

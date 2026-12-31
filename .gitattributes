@@ -1,5 +1,5 @@
 * text=auto eol=lf
-*.cmd -text diff
+*.cmd -text diff whitespace=cr-at-eol
 *.command text eol=lf
 *.png binary
 *.exe binary

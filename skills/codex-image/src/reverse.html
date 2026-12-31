@@ -1,0 +1,231 @@
+<style nonce="{{NONCE}}">
+#reversePane{grid-template-columns:minmax(345px,.88fr) minmax(0,1.12fr)}
+#reversePane .card{padding:22px;display:flex;flex-direction:column;gap:16px}
+#dropZone{min-height:214px;position:relative;flex:1;overflow:hidden;display:grid;place-items:center;border:1.5px dashed #c8c4e7;border-radius:13px;background:#f9f9ff;padding:22px;color:#4a4760}
+#dropZone:hover,#dropZone.drag{background:#f1efff;border-color:#8276d6}
+#dropZone .ico{display:block;width:37px;height:37px;margin:0 auto 12px;color:#7666df;stroke-width:1.3}
+#dropZone small{display:block;margin-top:6px}
+#revPreview{position:absolute;width:100%;height:100%;object-fit:contain}
+.revField{display:flex;align-items:center;gap:10px;min-width:0}
+#revSource{min-width:0;flex:1}
+.revField label{min-width:64px}
+.revField select,.revField input{min-width:0;flex:1}
+.revField .link{flex:none}
+#reversePane textarea,#templateDialog textarea{font:14px/1.8 "Segoe UI","Microsoft YaHei UI",sans-serif;background:#fafbfe;border:1px solid #e3e6f0;border-radius:10px;width:100%;padding:16px;resize:vertical}
+#reversePane textarea{flex:1;min-height:390px}
+#reversePane .primary,#templateDialog .primary{background:#5847dc;color:white;border-color:#5847dc;min-height:40px}
+#analyze{font-weight:600;min-height:46px!important;font-size:15px}
+#reversePane .row{flex-wrap:wrap}
+#reversePane .revFields{display:grid;gap:12px}
+#revStatus,#revNotice,#revSource{font-size:12px;overflow-wrap:anywhere;color:#6c6d7b}
+#revStatus:empty,#revNotice:empty{display:none}
+#revError,#templateError{color:#a14124;font-size:13px;overflow-wrap:anywhere}
+#revError:empty{display:none}
+#templateDialog{background:white;padding:24px;border:0;border-radius:15px;width:min(710px,94vw);max-height:90vh;color:var(--ink)}
+#templateDialog .row{margin:12px 0;flex-wrap:wrap}
+#templateDialog textarea{min-height:40vh;margin:8px 0}
+#templateDialog button{font-size:13px}
+.useHelp{padding:12px 14px;border-radius:10px;background:#f6f6fc;color:#595f75;font-size:13px;line-height:1.6}
+.useHelp p{display:grid;grid-template-columns:6.8em 1fr;gap:8px}
+.useHelp p+p{margin-top:7px}
+.useHelp b{color:#474269;font-weight:600}
+#revProgress{display:flex;align-items:center;gap:10px;color:#5847dc}
+#revProgress .spinner{width:20px;height:20px}
+@media(max-width:920px){#reversePane{grid-template-columns:1fr}#reversePane .card{padding:16px}#reversePane textarea{min-height:290px}}
+</style>
+<div id="reverseWrap" hidden>
+<main id="reversePane">
+<section class="card">
+<div class="row"><h2>反推参考图</h2><button class="link" id="removeRev" hidden>移除图片</button></div>
+<button id="dropZone"><span id="dropText"><svg class="ico"><use href="#image"/></svg>点击上传、拖入或粘贴图片<small>PNG、JPEG 或 WebP · 最多 40 MB</small></span><img id="revPreview" alt="反推原图" hidden></button>
+<input type="file" id="revFile" accept="image/png,image/jpeg,image/webp" hidden>
+<div class="revFields">
+<div class="revField"><label for="visionModel">分析模型</label><select id="visionModel"></select><button class="link" id="revRefresh">刷新模型</button></div>
+<div class="revField"><label for="effort">推理强度</label><select id="effort"><option value="low">Low · 低</option><option value="medium">Medium · 中</option><option value="high">High · 高</option><option value="xhigh">Extra High · 超高</option></select></div>
+<div class="revField"><label for="template">反推模板</label><select id="template"></select><button class="link" id="editTemplate">编辑</button><button class="link" id="addTemplate">新增</button></div>
+<div class="revField"><label for="language">输出语言</label><select id="language"><option>中文</option><option>英文</option><option>中英双语</option></select></div>
+</div>
+<div class="row"><span id="revSource">仅用于分析，生成时可选择是否附图</span><button class="link" id="saveReverse">保存反推设置</button></div>
+<div id="revNotice"></div>
+<button class="primary" id="analyze" disabled>开始反推</button>
+<small>点击后向已配置的服务发送所选图片和模板，可能产生费用。不会自动生成图片。</small>
+<div id="revError" role="alert"></div>
+</section>
+<section class="card">
+<div class="row"><div class="tabs"><button id="promptTab" aria-pressed="true">完整提示词</button><button id="analysisTab" aria-pressed="false">详细分析</button></div><button class="link" id="copyRev" disabled>复制提示词</button></div>
+<div id="revProgress" hidden><div class="spinner"></div>正在分析图片，请稍候…</div>
+<textarea id="revPrompt" aria-label="完整提示词" placeholder="反推完成后，这里会显示可以直接用于生图的完整提示词。你可以修改后再使用。" spellcheck="false"></textarea>
+<textarea id="revAnalysis" aria-label="详细分析" hidden placeholder="逐项查看主体、风格、构图、场景、光照和约束。" spellcheck="false"></textarea>
+<p id="revStatus"></p>
+<div class="row"><h2>用于生图</h2><div class="inline"><button id="useText" title="只带入文字，重新创作，不附参考图" aria-describedby="useTextHelp" disabled>仅提示词</button><button id="useBoth" class="primary" title="带入文字和反推原图，作为参考图改图" aria-describedby="useBothHelp" disabled>提示词 + 原图</button></div></div>
+<div class="useHelp">
+<p id="useTextHelp"><b>仅提示词</b><span>只带入文字，适合借鉴风格、重新构图。</span></p>
+<p id="useBothHelp"><b>提示词 + 原图</b><span>同时带入原图作为参考，更容易保留人物、姿势和构图。</span></p>
+</div>
+<small>两种方式都只回填面板。检查参数后再点击生成。</small>
+</section>
+</main>
+</div>
+<dialog id="templateDialog" aria-labelledby="tplHeading">
+<div class="row"><h2 id="tplHeading">编辑反推模板</h2><button id="cancelTemplate" class="link">取消</button></div>
+<div class="revField"><label for="tplName">模板名称</label><input id="tplName" maxlength="50"></div>
+<textarea id="tplText" aria-label="反推模板内容" spellcheck="false"></textarea>
+<div id="templateError" role="alert"></div>
+<div class="row"><div class="inline"><button id="restoreTemplate">恢复默认</button><button id="deleteTemplate">删除模板</button></div><button id="saveTemplate" class="primary">保存模板</button></div>
+</dialog>
+<script nonce="{{NONCE}}">
+let reverseConfig,revImage,lastReverseID='',resultFile,submittedFile,editingName
+const footer=document.querySelector('footer')
+footer.parentNode.insertBefore($('reverseWrap'),footer)
+function setMode(reverse){
+ $('reverseWrap').hidden=!reverse
+ $('createPane').hidden=reverse
+ $('createTab').setAttribute('aria-pressed',String(!reverse))
+ $('reverseTab').setAttribute('aria-pressed',String(reverse))
+ $('folderPath').hidden=reverse
+ if(!reverse)fit()
+}
+$('createTab').onclick=()=>setMode(false)
+$('reverseTab').onclick=()=>setMode(true)
+$('revRefresh').onclick=getModels
+function revError(e){$('revError').textContent=e?.message||e||''}
+function reverseControls(){
+ const locked=busy||!reverseConfig
+ for(const id of ['removeRev','dropZone','revFile','editTemplate','addTemplate','visionModel','language','effort','template','saveReverse'])$(id).disabled=locked
+ $('revRefresh').disabled=loading||busy
+ $('analyze').disabled=locked||!service||!revImage||loading
+ $('analyze').textContent=reversing?'正在反推…':'开始反推'
+ $('revProgress').hidden=!reversing
+ $('removeRev').hidden=!revImage
+ const noPrompt=busy||!$('revPrompt').value.trim()
+ $('useText').disabled=noPrompt
+ $('useBoth').disabled=noPrompt||!revImage||revImage!==resultFile
+ const field=$('revPrompt').hidden?'revAnalysis':'revPrompt'
+ $('copyRev').disabled=!$(field).value.trim()
+ $('copyRev').textContent=field==='revPrompt'?'复制提示词':'复制分析'
+ $('revNotice').textContent=loading?'正在连接服务…':!service?'当前未连接服务，请先配置或刷新模型。':!vision.includes($('visionModel').value)?'模型列表未包含该分析型号，请先核对服务权限。':''
+}
+function applyReverse(v){
+ reverseConfig=v
+ const o=v.options
+ $('visionModel').replaceChildren(...v.models.map(id=>new Option(id.replace(/^gpt-([0-9.]+)-(.+)$/,(_,n,m)=>'GPT-'+n+' '+m[0].toUpperCase()+m.slice(1)),id)))
+ $('template').replaceChildren(...Object.keys(o.templates).map(key=>new Option(key,key)))
+ $('visionModel').value=o.model;$('template').value=o.selected;$('effort').value=o.effort;$('language').value=o.language
+ reverseControls()
+}
+async function loadReverse(){
+ try{applyReverse(await api('reverse-settings'))}catch(e){revError(e)}
+}
+function reverseOptions(){
+ return {model:$('visionModel').value,effort:$('effort').value,language:$('language').value,selected:$('template').value,templates:{...reverseConfig.options.templates}}
+}
+$('visionModel').onchange=reverseControls
+$('saveReverse').onclick=async()=>{
+ try{applyReverse(await api('reverse-settings',reverseOptions()));toast('已保存反推设置。')}catch(e){revError(e)}
+}
+function editTemplate(isNew){
+ editingName=isNew?'':$('template').value
+ const builtin=editingName===reverseConfig.name
+ $('tplHeading').textContent=isNew?'新增反推模板':'编辑反推模板'
+ $('tplName').value=editingName;$('tplName').disabled=builtin
+ $('tplText').value=isNew?'':reverseConfig.options.templates[editingName]
+ $('restoreTemplate').hidden=!builtin;$('deleteTemplate').hidden=builtin||isNew
+ $('templateError').textContent=''
+ $('templateDialog').showModal()
+}
+$('editTemplate').onclick=()=>editTemplate(false)
+$('addTemplate').onclick=()=>editTemplate(true)
+$('cancelTemplate').onclick=()=>$('templateDialog').close()
+$('restoreTemplate').onclick=()=>{$('tplText').value=reverseConfig.builtin}
+async function storeTemplate(remove){
+ const name=$('tplName').value.trim(), text=$('tplText').value.trim(), o=reverseOptions()
+ if(!remove&&(!name||!text||name==='__proto__'||name!==editingName&&Object.hasOwn(o.templates,name))){
+  $('templateError').textContent='请填写未重复的名称和模板内容。';return
+ }
+ if(remove&&!confirm('删除这个自定义反推模板？'))return
+ if(editingName)delete o.templates[editingName]
+ if(!remove)o.templates[name]=text
+ o.selected=remove?reverseConfig.name:name
+ try{
+  applyReverse(await api('reverse-settings',o));$('templateDialog').close();toast(remove?'已删除模板。':'已保存反推模板和设置。')
+ }catch(e){$('templateError').textContent=e.message}
+}
+$('saveTemplate').onclick=()=>storeTemplate(false)
+$('deleteTemplate').onclick=()=>storeTemplate(true)
+function setReverseFile(file){
+ if(busy)return
+ if(file&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>40*1024*1024)){
+  revError('请选择 40 MB 以内的 PNG、JPEG 或 WebP 图片。');return
+ }
+ revError('')
+ if(revImage)URL.revokeObjectURL($('revPreview').src)
+ revImage=file
+ if(file)$('revPreview').src=URL.createObjectURL(file)
+ else $('revPreview').removeAttribute('src')
+ $('revSource').textContent=file?file.name:'仅用于分析，生成时可选择是否附图'
+ $('revPreview').hidden=!file;$('dropText').hidden=!!file
+ if(lastReverseID&&file!==resultFile)$('revStatus').textContent='正在显示上一次反推结果，请对新图片重新反推。'
+ reverseControls()
+}
+$('dropZone').onclick=()=>$('revFile').click()
+$('removeRev').onclick=()=>setReverseFile(null)
+$('revFile').onchange=e=>{if(e.target.files[0])setReverseFile(e.target.files[0]);e.target.value=''}
+$('dropZone').ondragover=e=>{e.preventDefault();$('dropZone').classList.add('drag')}
+$('dropZone').ondragleave=()=>$('dropZone').classList.remove('drag')
+$('dropZone').ondrop=e=>{
+ e.preventDefault();$('dropZone').classList.remove('drag')
+ if(e.dataTransfer.files.length!==1)return revError('每次请选择一张图片。')
+ setReverseFile(e.dataTransfer.files[0])
+}
+document.addEventListener('paste',e=>{
+ if($('reverseWrap').hidden||document.querySelector('dialog[open]')||!e.clipboardData.files.length)return
+ e.preventDefault();setReverseFile(e.clipboardData.files[0])
+})
+function resultTab(analysis){
+ $('revPrompt').hidden=analysis;$('revAnalysis').hidden=!analysis
+ $('promptTab').setAttribute('aria-pressed',String(!analysis));$('analysisTab').setAttribute('aria-pressed',String(analysis))
+ reverseControls()
+}
+$('analysisTab').onclick=()=>resultTab(true)
+$('promptTab').onclick=()=>resultTab(false)
+$('revPrompt').oninput=$('revAnalysis').oninput=reverseControls
+$('copyRev').onclick=async()=>{
+ const el=$('revPrompt').hidden?$('revAnalysis'):$('revPrompt')
+ try{await navigator.clipboard.writeText(el.value);toast('已复制到剪贴板。')}
+ catch{el.select();toast('已选中文字，请使用系统复制快捷键。')}
+}
+function fillPrompt(withImage){
+ if(busy||withImage&&(!revImage||revImage!==resultFile))return
+ if((attached.length||$('prompt').value.trim()&&$('prompt').value!==$('revPrompt').value)&&!confirm('将替换生成面板的提示词与参考图，继续吗？'))return
+ for(const b of $('refs').querySelectorAll('.thumb'))b.click()
+ $('prompt').value=$('revPrompt').value
+ if(withImage)addReferences([revImage])
+ showing=false;setMode(false);render();toast('已填入面板，请检查设置后手动生成。')
+}
+$('useText').onclick=()=>fillPrompt(false)
+$('useBoth').onclick=()=>fillPrompt(true)
+function showReverseResult(v){
+ if(v.reverse&&v.reverse_id!==lastReverseID){
+  lastReverseID=v.reverse_id
+  resultFile=submittedFile
+  $('revPrompt').value=v.reverse.prompt;$('revAnalysis').value=v.reverse.analysis
+  $('revStatus').textContent=resultFile?'反推完成 · '+resultFile.name:'已恢复上次反推的文本，原图未保存。'
+  resultTab(false)
+ }
+ if(v.reverse_error)revError(v.reverse_error+'。未自动重试。')
+}
+$('analyze').onclick=async()=>{
+ if(busy||$('analyze').disabled)return
+ const opt=reverseOptions()
+ opt.templates=Object.fromEntries([opt.selected,reverseConfig.name].map(k=>[k,opt.templates[k]]))
+ const form=new FormData()
+ form.set('options',JSON.stringify(opt));form.set('image',revImage);form.set('nonce',nonce);form.set('service',service)
+ submittedFile=revImage
+ revError('');busy=true;reversing=true;render()
+ try{await receive(await api('reverse',form))}
+ catch(e){
+  revError(e)
+  try{await receive(await api('state'))}catch{busy=false;reversing=false;render()}
+ }
+}
+</script>

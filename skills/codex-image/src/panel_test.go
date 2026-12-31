@@ -69,7 +69,7 @@ func TestPanelModelDiscovery(t *testing.T) {
 		Images []string
 		Auto   string
 	}
-	if json.Unmarshal(w.Body.Bytes(), &r) != nil || len(r.Images) != 2 || r.Auto != preferredModel || strings.Contains(w.Body.String(), "fixture-panel-test-key") {
+	if json.Unmarshal(w.Body.Bytes(), &r) != nil || len(r.Images) != 2 || r.Auto != "gpt-image-2.6-flare" || strings.Contains(w.Body.String(), "fixture-panel-test-key") {
 		t.Fatal("model list incorrect")
 	}
 }

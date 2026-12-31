@@ -1,0 +1,68 @@
+<style nonce="{{NONCE}}">
+#updateOpen{background:#f3f1ff;color:#5847dc;letter-spacing:0;font-size:12px;font-weight:500;padding:4px 9px}
+#updateOpen.new{background:#5847dc;color:white}
+#updateDialog{background:#fff;border:none;border-radius:18px;color:var(--ink);padding:24px;width:min(94vw,540px);max-height:90vh;overflow:auto}
+#updateDialog h3{margin:18px 0 7px;font-size:14px}
+#updateDialog pre{font:13px/1.75 "Segoe UI","Microsoft YaHei UI",sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f8fb;border-radius:12px;padding:13px;max-height:28vh;overflow:auto;margin:0}
+#updateDialog .row{flex-wrap:wrap}
+#updateMessage{font-size:14px;line-height:1.65;margin:14px 0 8px;overflow-wrap:anywhere}
+#updateDialog .muted{margin:12px 0;overflow-wrap:anywhere}
+#updateApply{padding:9px 15px;background:#5847dc;color:white;border:0}
+#updateDialog a{font-size:13px;color:#5847dc}
+@media(max-width:440px){#updateOpen{font-size:11px;padding:4px 5px}.brand{gap:5px}#open{gap:3px;padding-inline:2px}}
+</style>
+<dialog id="updateDialog" aria-labelledby="updateTitle">
+<div class="row"><h2 id="updateTitle">Codex Image · v{{VERSION}}</h2><button id="updateClose" class="link">关闭</button></div>
+<p id="updateMessage" role="status">正在检查 GitHub 正式发行版…</p>
+<p class="muted" id="updateWhen"></p>
+<section id="updateLatest" hidden><h3 id="updateLatestTitle"></h3><pre id="updateNotes"></pre></section>
+<h3>当前版本更新日志</h3><pre id="updateLocal"></pre>
+<p class="muted" id="updateHint">打开面板时每天自动检查一次 GitHub 正式版。安装前会核对 SHA-256 和本地文件，保留旧版备份。请先完成正在进行的任务。</p>
+<div class="row"><a href="https://github.com/IGreyeyes/codex-image/releases" target="_blank" rel="noopener noreferrer">GitHub 发行版 ↗</a>
+<div class="inline"><button id="updateCheck">检查更新</button><button id="updateApply" hidden>立即更新</button></div></div>
+</dialog>
+<script nonce="{{NONCE}}">
+;(()=>{
+ const dialog=$('updateDialog'),opener=$('updateOpen'),check=$('updateCheck'),apply=$('updateApply')
+ let info,installing=false
+ const title=opener.textContent
+ function display(v){
+  info=v
+  $('updateLocal').textContent=v.local_notes
+  $('updateWhen').textContent='最近检查 · '+new Date(v.checked).toLocaleString('zh-CN')
+  $('updateMessage').textContent=v.message
+  $('updateLatest').hidden=!v.newer
+  $('updateLatestTitle').textContent='新版 v'+v.latest
+  $('updateNotes').textContent=v.notes||'本次发行未提供更新说明。'
+  opener.classList.toggle('new',v.newer&&!v.backup)
+  opener.textContent=v.backup?'已更新 · 请重开':v.newer?'新版 v'+v.latest:title
+  apply.hidden=!v.newer||!v.digest||!!v.backup
+  apply.textContent='更新到 v'+v.latest
+  if(v.backup){
+   $('updateHint').textContent='旧版备份 · '+v.backup
+   check.hidden=true
+  }
+ }
+ async function refresh(auto=false){
+  check.disabled=true;apply.hidden=true
+  $('updateMessage').textContent='正在检查 GitHub 正式发行版…'
+  try{display(auto?await api('update'):await api('update/check',{}))}
+  catch(e){$('updateMessage').textContent=e.message}
+  finally{check.disabled=false}
+ }
+ opener.onclick=()=>dialog.showModal()
+ $('updateClose').onclick=()=>dialog.close()
+ check.onclick=()=>refresh()
+ dialog.oncancel=e=>{if(installing)e.preventDefault()}
+ apply.onclick=async()=>{
+  if(installing||!info?.digest)return
+  if(busy)return $('updateMessage').textContent='请等待生成或反推完成后再更新。'
+  installing=true;check.disabled=apply.disabled=$('updateClose').disabled=true
+  $('updateMessage').textContent='正在下载并校验安装包，完成之前请保留此窗口…'
+  try{display(await api('update/apply',{latest:info.latest,digest:info.digest}))}
+  catch(e){$('updateMessage').textContent=e.message;apply.hidden=true}
+  finally{installing=false;check.disabled=apply.disabled=$('updateClose').disabled=false}
+ }
+ refresh(true)
+})()
+</script>

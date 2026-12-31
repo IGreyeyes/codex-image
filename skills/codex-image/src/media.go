@@ -24,6 +24,16 @@ func imageDefault() string {
 	return "auto"
 }
 
+// Chat only inherits model selection, never count, transparency, quality or pixels.
+func chatModel(store *configStore) string {
+	if store != nil {
+		if _, err := os.Stat(panelDefaultsPath(store)); err == nil {
+			return panelDefaults(store).Model
+		}
+	}
+	return imageDefault()
+}
+
 func runModels(argv []string) error {
 	fs := flag.NewFlagSet("models", flag.ContinueOnError)
 	all := fs.Bool("all", false, "include other model IDs")
@@ -59,9 +69,11 @@ func runModels(argv []string) error {
 			other = append(other, id)
 		}
 	}
-	m := imageDefault()
+	store, _ := defaultConfigStore()
+	m := chatModel(store)
+	auto := listedImageModel(ids)
 	if m == "auto" {
-		m = listedImageModel(ids)
+		m = auto
 	} else if name, e := resolveModel(m); e == nil {
 		m = name
 	}
@@ -70,7 +82,7 @@ func runModels(argv []string) error {
 		return err
 	}
 	out := map[string]any{
-		"images": images, "videos": videos, "total": len(ids),
+		"auto_image": auto, "images": images, "videos": videos, "total": len(ids),
 		"defaults":       map[string]string{"image": m, "video": v},
 		"default_listed": map[string]bool{"image": slices.Contains(ids, m), "video": slices.Contains(ids, v)},
 	}
@@ -95,6 +107,13 @@ func imageRequest(prompt string, cfg settings, args commonArgs) (imageSpec, erro
 	}
 	size, err := resolveSize(args.size)
 	if err != nil {
+		return spec, err
+	}
+	if args.dryRun && args.model == "auto" && (args.quality == "xhigh" || args.quality == "max") {
+		// Show an eligible example only. Dry runs never query the provider.
+		model = imagePriority[0]
+	}
+	if err := validateQuality(model, args.quality); err != nil {
 		return spec, err
 	}
 	fields := map[string]string{"model": model, "prompt": prompt, "size": size, "quality": args.quality, "n": strconv.Itoa(args.n)}

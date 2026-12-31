@@ -161,7 +161,7 @@ func normalizeAPIBase(input string) (string, error) {
 	u.Scheme = strings.ToLower(u.Scheme)
 	u.Host = strings.ToLower(u.Host)
 	u.Path = strings.TrimRight(u.Path, "/")
-	for _, suffix := range []string{"/images/generations", "/images/edits", "/models", "/videos", "/video/generations"} {
+	for _, suffix := range []string{"/images/generations", "/images/edits", "/responses", "/models", "/videos", "/video/generations"} {
 		if strings.HasSuffix(u.Path, suffix) {
 			u.Path = strings.TrimSuffix(u.Path, suffix)
 			break
@@ -240,7 +240,7 @@ func (s *configStore) Save(base, key string) error {
 
 func (s *configStore) Status() map[string]any {
 	value, err := s.Resolve(true)
-	result := map[string]any{"configured": err == nil, "source": value.Source, "api_url": value.APIURL, "storage": value.Storage, "config_path": s.path}
+	result := map[string]any{"version": "v" + version, "configured": err == nil, "source": value.Source, "api_url": value.APIURL, "storage": value.Storage, "config_path": s.path}
 	if err != nil {
 		result["message"] = err.Error()
 	}

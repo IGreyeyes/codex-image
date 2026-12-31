@@ -1,0 +1,62 @@
+<style nonce="{{NONCE}}">
+#prefDialog{width:min(490px,94vw);max-height:92vh;overflow:auto;margin:auto;border:0;padding:24px;box-sizing:border-box;border-radius:18px;background:white;color:#252738;text-align:left;font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;box-shadow:0 16px 70px #17254738}
+#prefDialog::backdrop{background:#20233f68;backdrop-filter:blur(3px)}
+#prefActions{display:flex;justify-content:flex-end;gap:10px}
+#prefDialog h2{font-size:19px;margin:0 0 7px}
+#prefDialog p{font-size:13px;color:#606478;margin:9px 0;overflow-wrap:anywhere}
+#prefDialog label{display:flex;align-items:center;gap:12px;border-radius:11px;border:1px solid #dddfee;padding:12px;margin:10px 0;cursor:pointer;background:white;font-size:14px}
+#prefDialog label:has(:checked){border-color:#6e59da;background:#f6f5ff;color:#5847dc}
+#prefDialog input{width:16px;height:16px;flex:none;accent-color:#5847dc;margin:0}
+#prefDialog small{display:block;color:#636679;font-weight:400;font-size:12px;margin-top:3px}
+#prefDialog button{position:static;width:auto;font:inherit;background:white;color:#363852;border:1px solid #dddfee;cursor:pointer;padding:9px 15px;border-radius:9px}
+#prefDialog #prefApply{background:#5847dc;color:white;border-color:#5847dc}
+#prefDialog #prefError{color:#a94437}
+</style>
+<dialog id="prefDialog" aria-labelledby="prefTitle">
+<h2 id="prefTitle">在 Codex 中如何生图？</h2>
+<p>可随时在「Codex 调用偏好」中更改。用户当次明确指定的方式优先。</p>
+<label><input type="radio" name="pref" value="default"><span>保持 Codex 原有行为<small>不添加偏好，移除本技能曾写入的规则。</small></span></label>
+<label><input type="radio" name="pref" value="direct"><span>优先使用 Codex Image<small>聊天直接生图，沿用已保存模型，尺寸和画质自动。</small></span></label>
+<label><input type="radio" name="pref" value="panel"><span>优先打开生图面板<small>先检查提示词与参数，再手动生成。</small></span></label>
+<p id="prefFile"></p><p id="prefPreview"></p><p id="prefError" role="alert"></p>
+<div id="prefActions"><button id="prefSkip">暂不设置</button><button id="prefApply">确认设置</button></div>
+</dialog>
+<script nonce="{{NONCE}}">
+;(()=>{
+ const el=id=>document.getElementById(id), dialog=el('prefDialog')
+ const request=typeof api==='function'?api:call
+ let data
+ function selected(){return dialog.querySelector(':checked')?.value}
+ function preview(){
+  el('prefFile').textContent='全局规则文件 · '+data.path
+  el('prefPreview').textContent=data.rules[selected()]||'保留其他已有规则。偏好更改在新对话中生效。'
+ }
+ async function show(manual){
+  try{
+   data=await request('preferences')
+   if(!manual&&!data.first)return
+   dialog.querySelector('input[value="'+(data.mode||'default')+'"]').checked=true
+   el('prefError').textContent=''
+   el('prefSkip').textContent=manual?'取消':'暂不设置'
+   preview(); dialog.showModal()
+  }catch(e){if(manual)alert(e.message)}
+ }
+ async function save(mode){
+  el('prefApply').disabled=el('prefSkip').disabled=true
+  try{
+   await request('preferences',{mode,path:data.path})
+   dialog.close()
+   if(mode!=='skip'){
+    const msg='已保存调用偏好，在新对话中生效。'
+    if(typeof toast==='function')toast(msg);else message(msg,'success')
+   }
+  }catch(e){el('prefError').textContent=e.message}
+  finally{el('prefApply').disabled=el('prefSkip').disabled=false}
+ }
+ dialog.onchange=preview
+ el('prefApply').onclick=()=>save(selected())
+ el('prefSkip').onclick=()=>save('skip')
+ el('prefOpen').onclick=()=>show(true)
+ show(false)
+})()
+</script>

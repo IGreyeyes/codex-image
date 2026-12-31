@@ -21,23 +21,30 @@ type imageModelSelector struct {
 	cache map[[32]byte]string
 }
 
-func listedImageModel(ids []string) string {
-	for _, id := range ids {
-		if id == preferredModel {
-			return preferredModel
+// Prefer named variants. A provider may only advertise the base ID.
+var imagePriority = []string{
+	"gpt-image-2.6-flare", "gpt-image-2.6-sunburst",
+	"gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
+	"gpt-image-2.6", preferredModel, defaultModel,
+}
+
+func availableImageModel(ids []string) string {
+	for _, target := range imagePriority {
+		for _, id := range ids {
+			if id == target || id == "openai/"+target {
+				return id
+			}
 		}
+	}
+	return ""
+}
+func listedImageModel(ids []string) string {
+	if id := availableImageModel(ids); id != "" {
+		return id
 	}
 	return defaultModel
 }
-
-func hasImageModel(ids []string) bool {
-	for _, id := range ids {
-		if id == preferredModel || id == defaultModel {
-			return true
-		}
-	}
-	return false
-}
+func hasImageModel(ids []string) bool { return availableImageModel(ids) != "" }
 
 // Model IDs are provider-controlled text. Only return compact, printable IDs;
 // never reflect a credential masquerading as a model in an error response.
