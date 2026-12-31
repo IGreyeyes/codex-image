@@ -56,6 +56,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::Open($temp,[IO.Compression.ZipArchiveMode]::Create,$utf8)
 try{
     $paths=@('README.md','SHA256SUMS','install.cmd','install.command','docs/panel.png','docs/reverse.png','skills/codex-image/manifest.json')
+    $paths+=@('docs/使用指南.md','docs/发布流程.md')
     $paths+=@($files.Keys | ForEach-Object { "skills/codex-image/$_" })
     foreach($path in $paths){
         $entry=[IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,"$repo/$path",$path,[IO.Compression.CompressionLevel]::Optimal)
